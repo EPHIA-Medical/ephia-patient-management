@@ -69,9 +69,15 @@ export default function InvoicePreview({ practice, patient: rawPatient, invoiceM
       <div style={{ marginBottom: "6px" }}>
         {invoiceMeta.ort}{invoiceMeta.ort && invoiceMeta.datum ? ", " : ""}{fmtDate(invoiceMeta.datum)}
       </div>
-      <div style={{ fontWeight: "700", fontSize: "12px", marginBottom: invoiceMeta.diagnose ? "6px" : "18px" }}>
+      <div style={{ fontWeight: "700", fontSize: "12px", marginBottom: invoiceMeta.diagnose || invoiceMeta.behandlungsdatum ? "6px" : "18px" }}>
         Rechnung Nr. {invoiceMeta.nummer || "X"}
       </div>
+      {/* § 12 Abs. 2 Nr. 1 GOÄ. Missing on Rechnungen issued before this field existed. */}
+      {invoiceMeta.behandlungsdatum && (
+        <div style={{ fontSize: "10px", color: "#444", marginBottom: invoiceMeta.diagnose ? "2px" : "14px" }}>
+          Behandlungsdatum: {fmtDate(invoiceMeta.behandlungsdatum)}
+        </div>
+      )}
       {invoiceMeta.diagnose && (
         <div style={{ fontSize: "10px", color: "#444", marginBottom: "14px" }}>
           Diagnose: {invoiceMeta.diagnose}

@@ -1247,7 +1247,9 @@ export default function EphiaInvoice() {
 
   // § 2 Abs. 2 GOÄ: above 3,5-fach only with an HV signed before the treatment
   const formBehId = pendingDocBehIdRef.current || (amendingId ? invoices.find((i) => i.id === amendingId)?._behandlungId : null) || null;
-  const formTreatmentDate = (formBehId && behandlungen.find((b) => b._id === formBehId)?.datum) || invoiceMeta.datum;
+  // Printed on the Rechnung as Behandlungsdatum (§ 12 Abs. 2 Nr. 1 GOÄ). Prefilled from the linked
+  // Behandlung, else the invoice date; "" means the field was cleared and blocks saving.
+  const formTreatmentDate = invoiceMeta.behandlungsdatum ?? ((formBehId && behandlungen.find((b) => b._id === formBehId)?.datum) || invoiceMeta.datum);
   const amendingInv = amendingId ? invoices.find((i) => i.id === amendingId) : null;
   // Rechnungen that already carry their own HV (created before this rule) stay editable
   const legacyEmbeddedHv = !!(amendingInv && !amendingInv._fromHvId && amendingInv.hasHV);
@@ -1300,6 +1302,7 @@ export default function EphiaInvoice() {
       if (dupInvoice) errors.nummerDuplicate = true;
     }
     if (!invoiceMeta.datum) errors.datum = true;
+    if (!hvOnlyMode && !formTreatmentDate) errors.behandlungsdatum = true;
     // § 12 Abs. 3 GOÄ: above 2,3-fach the invoice needs the doctor's own Begründung
     if (!hvOnlyMode && needsBegruendung && !begruendung.trim()) errors.begruendung = true;
     if (hvBlocked) errors.hvRequired = true;
@@ -1537,7 +1540,7 @@ export default function EphiaInvoice() {
       id: amendingId || Date.now(),
       patient: { ...patient },
       _patientDbId: patientDbId,
-      invoiceMeta: hvOnlyMode ? { ...invoiceMeta, nummer: invoiceMeta.nummer || "—" } : { ...invoiceMeta, diagnose: indicationType === "medical" ? diagnose : "" },
+      invoiceMeta: hvOnlyMode ? { ...invoiceMeta, nummer: invoiceMeta.nummer || "—" } : { ...invoiceMeta, behandlungsdatum: formTreatmentDate, diagnose: indicationType === "medical" ? diagnose : "" },
       lineItems: items,
       hasHV,
       _hvOnly: hvOnlyMode || undefined,
@@ -1562,7 +1565,7 @@ export default function EphiaInvoice() {
       begruendung: needsBegruendung ? begruendung.trim() : "",
       selectedZuschlaege: [...selectedZuschlaege],
       sachkosten: hvOnlyMode ? [] : sachkosten.map((sk) => ({ ...sk })),
-      treatmentDoc: (!isBeratungOnly && treatmentMarkers.length > 0) ? { markers: serializeMarkers(treatmentMarkers), behandlungsDatum: invoiceMeta.datum, praeparat, einheit: docEinheit, charge: charge.trim(), facePhoto: treatmentFacePhoto || "" } : null,
+      treatmentDoc: (!isBeratungOnly && treatmentMarkers.length > 0) ? { markers: serializeMarkers(treatmentMarkers), behandlungsDatum: hvOnlyMode ? invoiceMeta.datum : formTreatmentDate, praeparat, einheit: docEinheit, charge: charge.trim(), facePhoto: treatmentFacePhoto || "" } : null,
       paymentStatus: hvOnlyMode ? "ausstehend" : (markAsPaid ? "bezahlt" : "ausstehend"),
       // Zahlungseingang: kept when editing, otherwise the invoice date (paid at the practice)
       hvVerzicht: hvWaiverUsed ? { at: new Date().toISOString(), version: HV_WAIVER_VERSION } : undefined,
@@ -1836,7 +1839,7 @@ export default function EphiaInvoice() {
     setHvVerzicht(false);
     setMarkAsPaid(false);
     setValidationErrors({});
-    setInvoiceMeta((m) => ({ ...m, nummer: "", datum: todayLocal() }));
+    setInvoiceMeta((m) => ({ ...m, nummer: "", datum: todayLocal(), behandlungsdatum: undefined }));
   };
   // From the Schnellrechnung: open the HV form for the patient, prefilled
   const startHvFromValues = ({ behandlungId, praeparat: p, einheit: e, ml: m, preisProMl: ppm, wunschGesamt: g, treatmentType: tt }) => {
@@ -3468,11 +3471,17 @@ export default function EphiaInvoice() {
                   </div>
                   )}
                   <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1">{hvOnlyMode ? "Datum der Behandlung" : "Datum"} *</label>
+                    <label className="block text-xs font-medium text-gray-500 mb-1">{hvOnlyMode ? "Datum der Behandlung" : "Rechnungsdatum"} *</label>
                     <input id="field-datum" type="date" className={inputCls("datum") + " bg-white text-left"} style={{ WebkitAppearance: "none", appearance: "none", colorScheme: "light" }} value={invoiceMeta.datum} onChange={(e) => { setInvoiceMeta({ ...invoiceMeta, datum: e.target.value }); clearError("datum"); }} />
                   </div>
                 </div>
                 <div className={`grid grid-cols-1 ${hvOnlyMode ? "" : "sm:grid-cols-2"} gap-4`}>
+                  {!hvOnlyMode && (
+                  <div>
+                    <label className="flex items-center gap-1 text-xs font-medium text-gray-500 mb-1">Behandlungsdatum * <InfoTooltip>Pflichtangabe nach § 12 Abs. 2 GOÄ. Wird aus der Behandlung übernommen, sonst aus dem Rechnungsdatum.</InfoTooltip></label>
+                    <input id="field-behandlungsdatum" type="date" className={inputCls("behandlungsdatum") + " bg-white text-left"} style={{ WebkitAppearance: "none", appearance: "none", colorScheme: "light" }} value={formTreatmentDate || ""} onChange={(e) => { setInvoiceMeta({ ...invoiceMeta, behandlungsdatum: e.target.value }); clearError("behandlungsdatum"); }} />
+                  </div>
+                  )}
                   <div>
                     <label className="flex items-center gap-1 text-xs font-medium text-gray-500 mb-1">Ort der Behandlung <InfoTooltip>Wird automatisch aus Deinen Praxiseinstellungen übernommen. Du kannst den Ort dort unter „Stadt (Behandlungsort)" ändern.</InfoTooltip></label>
                     <input id="field-ort" className={inputCls("ort")} value={invoiceMeta.ort} placeholder="Berlin" onChange={(e) => { setInvoiceMeta({ ...invoiceMeta, ort: e.target.value }); clearError("ort"); }} />
@@ -3987,7 +3996,7 @@ export default function EphiaInvoice() {
                   <InvoicePreview
                     practice={practice}
                     patient={patient}
-                    invoiceMeta={{ ...invoiceMeta, diagnose: indicationType === "medical" ? diagnose : "" }}
+                    invoiceMeta={{ ...invoiceMeta, behandlungsdatum: formTreatmentDate, diagnose: indicationType === "medical" ? diagnose : "" }}
                     lineItems={liveItems}
                     begruendung={needsBegruendung ? begruendung.trim() : ""}
                     targetGesamt={wunschGesamt > 0 ? wunschGesamt : undefined}
@@ -4045,7 +4054,7 @@ export default function EphiaInvoice() {
                   <InvoicePreview
                     practice={practice}
                     patient={patient}
-                    invoiceMeta={{ ...invoiceMeta, diagnose: indicationType === "medical" ? diagnose : "" }}
+                    invoiceMeta={{ ...invoiceMeta, behandlungsdatum: formTreatmentDate, diagnose: indicationType === "medical" ? diagnose : "" }}
                     lineItems={liveItems}
                     begruendung={needsBegruendung ? begruendung.trim() : ""}
                     targetGesamt={wunschGesamt > 0 ? wunschGesamt : undefined}
@@ -4628,7 +4637,7 @@ export default function EphiaInvoice() {
                   id: Date.now(),
                   patient: { vorname: pd.vorname || "", nachname: pd.nachname || "", email: pd.email || "", phone: pd.phone || "", address1: pd.address1 || "", address2: pd.address2 || "", country: pd.country || "Deutschland" },
                   _patientDbId: patientDbId,
-                  invoiceMeta: { nummer, ort: practice.city || "", datum: treatment.treatmentDoc?.behandlungsDatum || new Date().toISOString().slice(0, 10) },
+                  invoiceMeta: { nummer, ort: practice.city || "", datum: treatment.treatmentDoc?.behandlungsDatum || new Date().toISOString().slice(0, 10), behandlungsdatum: treatment.treatmentDoc?.behandlungsDatum || todayLocal() },
                   lineItems,
                   hasHV,
                   praeparat: qPraep,
