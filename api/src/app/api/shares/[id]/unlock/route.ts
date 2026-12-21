@@ -31,7 +31,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   let ipKey = "";
   try { ipKey = ipHash(clientIp(req)); } catch { return reply({ error: "Der Abruf ist gerade nicht möglich." }, 503); }
-  if (!ipAllowed(ipKey)) return reply({ error: "Zu viele Versuche. Bitte warte eine Stunde." }, 429);
+  if (!ipAllowed(ipKey)) return reply({ error: "Zu viele Versuche. Bitte in einer Stunde erneut versuchen." }, 429);
 
   let body: { verifier?: unknown };
   try { body = await req.json(); } catch { return reply({ error: "Ungültige Anfrage." }, 400); }

@@ -1,4 +1,5 @@
 import { showToast } from "../../utils/toast";
+import { hvDocLabel, isKostenvoranschlag } from "../../utils/hvRules";
 import React, { useState, useRef, useEffect } from "react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
@@ -22,7 +23,7 @@ import { emptyPraeparat } from "../../utils/praeparate";
 
 // ═══════════════════ Patient Detail View ═══════════════════
 
-export default function PatientDetailView({ accessToken, patient, invoices, behandlungen = [], docsMigrated, kleinunternehmer, practice, onBack, onView, onViewHV, onDownload, onDownloadHV, onPrint, onPrintHV, onDelete, onUpdateInvoice, onUpdatePatient, onCreateInvoice, onQuickInvoice, onNewHV, onStartConsent, onViewConsent, onDownloadConsent, onCreateBehandlung, onUpdateBehandlung, onDeleteBehandlung, onLinkDocToBehandlung, onSetPaymentStatus, onStartHvFromValues, activityLog = [], onLogActivity }) {
+export default function PatientDetailView({ accessToken, patient, invoices, behandlungen = [], docsMigrated, kleinunternehmer, practice, onBack, onView, onViewHV, onDownload, onDownloadHV, onPrint, onPrintHV, onDelete, onUpdateInvoice, onUpdatePatient, onCreateInvoice, onQuickInvoice, onNewHV, onStartConsent, onViewConsent, onDownloadConsent, onCreateBehandlung, onUpdateBehandlung, onDeleteBehandlung, onLinkDocToBehandlung, onSetPaymentStatus, onStartHvFromValues, activityLog = [], onLogActivity, photoApi = null }) {
   // ── Derived data ──
   const rawData = (patient._raw && typeof patient._raw.data === "object" && patient._raw.data) ? patient._raw.data : {};
   const email = (rawData.email || patient.email || "").toLowerCase();
@@ -173,7 +174,7 @@ export default function PatientDetailView({ accessToken, patient, invoices, beha
 
   const getDocLabel = (inv) => {
     if (inv._consentForm || inv._docType === "aufklaerung") return "Aufklärungsbogen";
-    if (inv._hvOnly || inv._docType === "hv") return "Honorarvereinbarung";
+    if (inv._hvOnly || inv._docType === "hv") return hvDocLabel(inv);
     if ((inv._standalone || inv._treatmentDocOnly) || inv._docType === "behandlungsdoku") return "Behandlungsdoku";
     return "Rechnung";
   };
@@ -188,6 +189,7 @@ export default function PatientDetailView({ accessToken, patient, invoices, beha
       return { label: "Entwurf", color: "text-gray-400", risk };
     }
     if (inv._hvOnly || inv._docType === "hv") {
+      if (isKostenvoranschlag(inv)) return { label: "Erstellt", color: "text-gray-500", done: true };
       const sigs = inv._signatures;
       if (inv._signedHvUpload) return { label: "Hochgeladen", color: "text-green-600", done: true };
       if (sigs?.patient && sigs?.doctor) return { label: "Unterschrieben", color: "text-green-600", done: true };
@@ -489,6 +491,7 @@ export default function PatientDetailView({ accessToken, patient, invoices, beha
               pendingQuickInvoice={pendingQuickInvoice} setPendingQuickInvoice={setPendingQuickInvoice}
               onStartHvFromValues={onStartHvFromValues}
               behandlung={viewingTreatment._behandlungId ? patientBeh.find((b) => b._id === viewingTreatment._behandlungId) || null : null}
+              photoApi={docsMigrated ? photoApi : null}
               patientDocs={matchingInvoices} copySourceDocs={copySourceDocs}
               getDocLabel={getDocLabel} getDocStatus={getDocStatus} onOpenDoc={handleDocClick}
               onStartConsent={onStartConsent ? (behId) => { closeTreatmentModal(); onStartConsent(patient, behId); } : null}
@@ -606,6 +609,7 @@ export default function PatientDetailView({ accessToken, patient, invoices, beha
             token: accessToken,
             email: rawData.email || patient.email || "",
             firstName: rawData.vorname || patient.vorname || "",
+            lastName: rawData.nachname || patient.nachname || "",
             dob: rawData.geburtsdatum || "",
             practice: { name: (sendTdInv._practice || practice).name || "", email: (sendTdInv._practice || practice).email || "", phone: (sendTdInv._practice || practice).phone || "" },
           }}

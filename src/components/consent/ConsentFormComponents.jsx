@@ -278,7 +278,7 @@ export function ConsentFormView({ template, patient, practice, onComplete, onCan
 
         {/* Doctor notes */}
         <div className="border-t border-[#DFE3EB] pt-4 md:pt-6">
-          <h3 className="text-sm md:text-base font-bold text-teal-700 mb-2 md:mb-3">Vermerke der Ärztin/des Arztes zum Aufklärungsgespräch</h3>
+          <h3 className="text-sm md:text-base font-bold text-teal-700 mb-2 md:mb-3">Gesprächsnotizen</h3>
           <textarea className={inputCls + " h-24 md:h-32"} value={doctorNotes} onChange={e => setDoctorNotes(e.target.value)} placeholder="Erörtert wurden z.B.: Ziel der Behandlung, Wahl des Verfahrens, Risiken und mögliche Komplikationen, Erfolgsaussichten..." />
         </div>
 
@@ -598,7 +598,7 @@ export default function ConsentFormPreview({ template, consentData, patient, pra
       </table>
       {consentData.doctorNotes && (
         <div style={{ marginTop: "14px" }}>
-          <div style={h3Style}>Vermerke der Ärztin/des Arztes</div>
+          <div style={h3Style}>Gesprächsnotizen</div>
           <div style={{ fontSize: "9.5px", whiteSpace: "pre-wrap", padding: "6px 8px", border: "1px solid #ddd", borderRadius: "4px", background: "#fafafa", minHeight: "15mm" }}>{consentData.doctorNotes}</div>
         </div>
       )}

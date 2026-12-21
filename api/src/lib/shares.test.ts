@@ -59,14 +59,27 @@ describe("shares", () => {
 
   it("cleans practice data and messages", () => {
     expect(cleanPractice({ name: "  " })).toBeNull();
-    expect(cleanPractice({ name: "Praxis X", email: "nope", phone: "030 1" })).toEqual({ name: "Praxis X", email: "", phone: "030 1" });
+    expect(cleanPractice({ name: "Praxis X", email: "nope", phone: "030 1" })).toEqual({ name: "Praxis X", email: "", phone: "030 1", anrede: "sie" });
+    expect(cleanPractice({ name: "Praxis X", patientAnrede: "du" })?.anrede).toBe("du");
     expect(cleanMessage("a".repeat(600)).length).toBe(500);
+  });
+
+  it("addresses patients with Sie unless the practice chose Du", () => {
+    const base = { firstName: "Anna", lastName: "Muster", link: "https://x.de", expiresAt: "2026-12-08T10:00:00Z", message: "" };
+    for (const factorType of ["dob", "code"] as const) {
+      const mail = buildShareMail({ ...base, factorType, practice: { name: "Praxis", email: "", phone: "" } });
+      expect(mail.subject).toBe("Ihre Unterlagen von Praxis");
+      expect(mail.text).toContain("Guten Tag Anna Muster,");
+      expect(mail.text).toContain("Freundliche Grüße");
+      expect(mail.html).not.toMatch(/\b(Du|Dir|Dich|Dein\w*)\b/);
+      expect(mail.text).not.toMatch(/\b(Du|Dir|Dich|Dein\w*)\b/);
+    }
   });
 
   it("writes a neutral Du-form email with the link and no exclamation marks", () => {
     const mail = buildShareMail({
       firstName: "Anna",
-      practice: { name: "Praxis <Test>", email: "praxis@example.de", phone: "" },
+      practice: { name: "Praxis <Test>", email: "praxis@example.de", phone: "", anrede: "du" },
       link: "https://invoicing.ephia.de/d/?s=abc#HALF",
       factorType: "dob",
       expiresAt: "2026-12-08T10:00:00.000Z",
@@ -80,7 +93,7 @@ describe("shares", () => {
     expect(mail.html).not.toContain("<Test>");
     expect(mail.html).toContain("08.12.2026");
     expect(mail.text).not.toMatch(/!/);
-    const code = buildShareMail({ firstName: "", practice: { name: "P", email: "", phone: "" }, link: "https://x.de", factorType: "code", expiresAt: "2026-12-08T10:00:00Z", message: "Bis bald" });
+    const code = buildShareMail({ firstName: "", practice: { name: "P", email: "", phone: "", anrede: "du" }, link: "https://x.de", factorType: "code", expiresAt: "2026-12-08T10:00:00Z", message: "Bis bald" });
     expect(code.html).toContain("Hallo,");
     expect(code.html).toContain("sechsstelligen Code");
     expect(code.html).toContain("Bis bald");

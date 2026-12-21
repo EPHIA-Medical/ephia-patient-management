@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { fmtDate, todayLocal, parseDE, toDE, evalAmount, buildLineItems, calcWeightedForGesamt, calcGesamt, fmtUnits, nextInvoiceNumber, fmtBetrag } from "../../utils/helpers";
 import { MarkerDot, serializeMarkers, fmtNum } from "../treatment/markerUtils";
 import { getPraeparate, praeparatTotals, praepMengeStr, praepLetter, markerPraepIdx, emptyPraeparat, withPraeparate, praeparateSummary, storedPreisStr as savedPreisStr } from "../../utils/praeparate";
@@ -15,6 +15,8 @@ import { ChartFigure } from "../treatment/ChartFigure";
 import { CHARTS, markerView, usedViews } from "../treatment/charts";
 import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvProblemText } from "../../utils/hvRules";
 import { isGuide, treatmentPoints } from "../../utils/markers";
+import TreatmentPhotos from "./TreatmentPhotos";
+import DocHistory from "./DocHistory";
 
 export default function BehandlungDetailPanel({
   viewingTreatment, setViewingTreatment,
@@ -26,6 +28,8 @@ export default function BehandlungDetailPanel({
   pendingQuickInvoice, setPendingQuickInvoice, inModal = false, onStartHvFromValues,
   // Context for the header, documents and earlier treatments (all optional)
   behandlung = null, patientDocs = [], copySourceDocs = [], getDocLabel, getDocStatus, onOpenDoc, onStartConsent,
+  // { load(ids), save(documentId, id, src) }; null while the account is not on the documents table
+  photoApi = null,
 }) {
   // Inline editing states (local to this component)
   const [editFace, setEditFace] = useState(false);
@@ -57,6 +61,13 @@ export default function BehandlungDetailPanel({
   const [quickInvoiceHvExternDatum, setQuickInvoiceHvExternDatum] = useState("");
 
   const inv = viewingTreatment;
+  // Uploads take a moment: they are added to the record as it is then, not as it was at the click
+  const latestInv = useRef(inv);
+  latestInv.current = inv;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // The change history lives on the saved document; the copy in this panel may be older
+  const storedInv = (invoices || []).find((d) => d.id === inv.id) || inv;
   const td = inv.treatmentDoc || {};
   const einh = td.einheit || inv.einheit || "SE";
   const praep = td.praeparat || inv.praeparat || "";
@@ -192,6 +203,14 @@ export default function BehandlungDetailPanel({
     if (onUpdateInvoice) onUpdateInvoice(updated);
     setViewingTreatment(updated);
   };
+  const changePhotos = (fn) => {
+    const cur = latestInv.current;
+    const curTd = cur.treatmentDoc || {};
+    const updated = { ...cur, treatmentDoc: { ...curTd, photos: fn(curTd.photos || []) }, lastModifiedAt: new Date().toISOString() };
+    latestInv.current = updated;
+    if (onUpdateInvoice) onUpdateInvoice(updated);
+    if (mounted.current) setViewingTreatment(updated);
+  };
   const edit = (open) => (locked ? {} : clickEdit(open));
   const edCls = locked ? "block -mx-2 px-2 py-1" : editableCls;
   const lblCls = "text-xs font-medium text-gray-400 uppercase tracking-wide";
@@ -295,7 +314,7 @@ export default function BehandlungDetailPanel({
   const invoiceDoc = ownInvoice ? inv : (behDocs.find(isInvoiceDoc) || null);
   const hasInvoice = !!invoiceDoc;
   // Honorarvereinbarung of this Termin: counts only when fully signed on or before the Behandlung
-  const terminHvs = behDocs.filter((d) => d._hvOnly || d._docType === "hv");
+  const terminHvs = behDocs.filter((d) => (d._hvOnly || d._docType === "hv") && !d._kvOnly);
   const signedHvBefore = terminHvs.find((h) => { const on = hvSignedDate(h); return !!on && (!td.behandlungsDatum || on <= td.behandlungsDatum); }) || null;
   const hvForCheck = signedHvBefore || terminHvs[0] || null;
   // Limit without HV from the stored Einkaufspreise, shown in Vorbereitung
@@ -391,7 +410,7 @@ export default function BehandlungDetailPanel({
         {locked && (
           <div className="rounded-lg bg-blue-50 text-blue-900 px-4 py-3 text-sm flex items-center gap-3 flex-wrap">
             <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" strokeWidth={2} /><path strokeLinecap="round" strokeWidth={2} d="M8 11V7a4 4 0 018 0v4" /></svg>
-            <span className="flex-1" style={{ minWidth: 240 }}>Abgeschlossen am {fmtDT(td.abgeschlossenAm)}. Die Dokumentation ist gesperrt, Korrekturen gehen nur als Nachtrag (&sect; 630f BGB).</span>
+            <span className="flex-1" style={{ minWidth: 240 }}>Abgeschlossen am {fmtDT(td.abgeschlossenAm)}. Die Dokumentation ist gesperrt, Korrekturen gehen nur als Nachtrag, Fotos kannst Du weiter ergänzen (&sect; 630f BGB).</span>
             <button type="button" className="px-3 py-1.5 text-xs font-medium rounded bg-white text-blue-700 hover:bg-blue-100 transition" onClick={() => setNachtragOpen(true)}>Nachtrag hinzuf&uuml;gen</button>
           </div>
         )}
@@ -609,6 +628,13 @@ export default function BehandlungDetailPanel({
               </div>
             </>)}
 
+            {photoApi && inv._supabaseId && (
+              <div className="bg-white rounded-lg shadow-sm px-4 sm:px-5 py-4">
+                <h3 className="text-base font-semibold text-gray-800 mb-3">Fotos</h3>
+                <TreatmentPhotos photos={td.photos || []} documentId={inv._supabaseId} locked={locked} photoApi={photoApi} onChange={changePhotos} />
+              </div>
+            )}
+
             {section("close", 3, "Abschluss", closeSummary, locked, <>
               <div>
                 {lbl("Verträglichkeit", false)}
@@ -791,16 +817,17 @@ export default function BehandlungDetailPanel({
 
             <div className="bg-white rounded-lg shadow-sm px-4 py-4">
               <h3 className="text-sm font-semibold text-gray-800 mb-2">Verlauf</h3>
-              <div className="space-y-1.5 text-xs">
-                {[
+              <DocHistory
+                history={storedInv._history}
+                loadPhotos={photoApi?.load}
+                rows={[
                   [inv._createdAt || inv.savedAt, "Angelegt"],
-                  [inv.lastModifiedAt && inv.lastModifiedAt !== inv.savedAt ? inv.lastModifiedAt : null, "Zuletzt geändert"],
+                  // Changes from before the history existed: only the time is known
+                  [!storedInv._history?.length && inv.lastModifiedAt && inv.lastModifiedAt !== inv.savedAt ? inv.lastModifiedAt : null, "Zuletzt geändert"],
                   [td.abgeschlossenAm, "Abgeschlossen"],
                   ...nachtraege.map((n) => [n.at, "Nachtrag"]),
-                ].filter(([t]) => t).map(([t, l], i) => (
-                  <div key={i} className="flex gap-3"><span className="text-gray-400 whitespace-nowrap">{fmtDT(t)}</span><span className="text-gray-700">{l}</span></div>
-                ))}
-              </div>
+                ]}
+              />
             </div>
           </div>
         </div>

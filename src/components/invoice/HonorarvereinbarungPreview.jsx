@@ -1,14 +1,18 @@
 import React from "react";
 import { fmtDate, fmt } from "../../utils/helpers";
+import { HV_LAYOUT } from "../../utils/hvRules";
 
 // ═══════════════════ Honorarvereinbarung Preview ═══════════════════
 
-export default function HonorarvereinbarungPreview({ practice, patient: rawPatient, invoiceMeta, lineItems, isStandalone, signatures, onSignatureClick, onDoctorSign }) {
+export default function HonorarvereinbarungPreview({ practice, patient: rawPatient, invoiceMeta, lineItems, isStandalone, signatures, onSignatureClick, onDoctorSign, layout = HV_LAYOUT }) {
   const patient = rawPatient || {};
+  // From layout 2 on the document holds nothing beyond § 2 Abs. 2 GOÄ ("Weitere Erklärungen
+  // darf die Vereinbarung nicht enthalten"); see KostenvoranschlagPreview for the other costs.
+  const strict = layout >= 2;
   const goaItems = lineItems.filter((it) => !it.isProduct);
   const praeparatItems = lineItems.filter((it) => it.isPraeparat);
   // For standalone HV: include all items (GOÄ + Präparat) in the table
-  const tableItems = isStandalone ? lineItems.filter((it) => !it.isProduct || it.isPraeparat) : goaItems;
+  const tableItems = isStandalone && !strict ? lineItems.filter((it) => !it.isProduct || it.isPraeparat) : goaItems;
   const tableZwischensumme = tableItems.reduce((s, it) => s + it.betrag, 0);
   const isKlein = practice.kleinunternehmer;
   const isMedical = !!(invoiceMeta && invoiceMeta.diagnose);
@@ -19,7 +23,7 @@ export default function HonorarvereinbarungPreview({ practice, patient: rawPatie
   const goaZwischensumme = isStandalone ? tableZwischensumme : goaItems.reduce((s, it) => s + it.betrag, 0);
   const goaMwst = isStandalone ? tableMwst : (noMwst ? 0 : Math.round(goaZwischensumme * 0.19 * 100) / 100);
   const goaGesamt = isStandalone ? tableGesamt : Math.round((goaZwischensumme + goaMwst) * 100) / 100;
-  const hasPraeparat = praeparatItems.length > 0;
+  const hasPraeparat = !strict && praeparatItems.length > 0;
 
   const S = {
     page: { fontFamily: "'Segoe UI', Arial, sans-serif", fontSize: "11px", lineHeight: "1.55", color: "#1a1a1a", padding: "40px 44px", width: "210mm", minHeight: "297mm", margin: "0 auto", background: "white", position: "relative", boxSizing: "border-box", overflow: "hidden" },
@@ -71,8 +75,8 @@ export default function HonorarvereinbarungPreview({ practice, patient: rawPatie
       <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "16px", fontSize: "11px", tableLayout: "fixed" }}>
         <colgroup>
           <col style={{ width: "12%" }} />
-          <col style={{ width: "40%" }} />
-          <col style={{ width: "14%" }} />
+          <col style={{ width: strict ? "54%" : "40%" }} />
+          {!strict && <col style={{ width: "14%" }} />}
           <col style={{ width: "18%" }} />
           <col style={{ width: "16%" }} />
         </colgroup>
@@ -80,7 +84,7 @@ export default function HonorarvereinbarungPreview({ practice, patient: rawPatie
           <tr>
             <th style={S.thFirst}>GOÄ-Ziffer</th>
             <th style={S.th}>Bezeichnung der Leistung</th>
-            <th style={S.thR}>Punktzahl</th>
+            {!strict && <th style={S.thR}>Punktzahl</th>}
             <th style={S.thR}>Steigerungssatz</th>
             <th style={S.thRLast}>Betrag (€)</th>
           </tr>
@@ -90,7 +94,7 @@ export default function HonorarvereinbarungPreview({ practice, patient: rawPatie
             <tr key={i}>
               <td style={S.tdFirst}>{it.goaCode || (it.isPraeparat ? "—" : "")}</td>
               <td style={S.td}>{it.isPraeparat ? (it.einheit === "Spritze" ? `${it.description} (Präparat, ${fmt(it.unitPrice || 0)} €/Spritze)` : it.ganzeAmpulle ? `1 Ampulle ${it.praeparatName || it.description} (Präparat)` : `${it.quantity || ""}${it.einheit || "ml"} ${it.praeparatName || it.description} (Präparat, ${fmt(it.unitPrice || 0)} €/${it.einheit || "ml"})`) : it.description}</td>
-              <td style={S.tdR}>{it.punkte != null ? it.punkte : ""}</td>
+              {!strict && <td style={S.tdR}>{it.punkte != null ? it.punkte : ""}</td>}
               <td style={S.tdR}>{it.steigerung != null ? (Math.round(it.steigerung * 100) / 100).toFixed(2).replace(".", ",") : ""}</td>
               <td style={S.tdRLast}>{fmt(it.betrag)}</td>
             </tr>
@@ -99,28 +103,28 @@ export default function HonorarvereinbarungPreview({ practice, patient: rawPatie
         <tfoot>
           {!noMwst && (
             <tr style={{ borderTop: "1.5px solid #222" }}>
-              <td colSpan={4} style={{ padding: "5px 6px", textAlign: "right" }}>Zwischensumme</td>
+              <td colSpan={strict ? 3 : 4} style={{ padding: "5px 6px", textAlign: "right" }}>Zwischensumme</td>
               <td style={{ padding: "5px 0 5px 6px", textAlign: "right" }}>{fmt(tableZwischensumme)}</td>
             </tr>
           )}
           {!noMwst && (
             <tr>
-              <td colSpan={4} style={{ padding: "5px 6px", textAlign: "right" }}>Zzgl. 19% MwSt.</td>
+              <td colSpan={strict ? 3 : 4} style={{ padding: "5px 6px", textAlign: "right" }}>Zzgl. 19% MwSt.</td>
               <td style={{ padding: "5px 0 5px 6px", textAlign: "right" }}>{fmt(tableMwst)}</td>
             </tr>
           )}
           <tr style={{ fontWeight: "700", borderTop: noMwst ? "1.5px solid #222" : undefined }}>
-            <td colSpan={4} style={{ padding: "5px 6px", textAlign: "right" }}>Gesamtbetrag</td>
+            <td colSpan={strict ? 3 : 4} style={{ padding: "5px 6px", textAlign: "right" }}>Gesamtbetrag</td>
             <td style={{ padding: "5px 0 5px 6px", textAlign: "right" }}>{fmt(tableGesamt)}</td>
           </tr>
-          {isKlein && (
+          {!strict && isKlein && (
             <tr>
               <td colSpan={5} style={{ padding: "8px 0 0 0", fontSize: "9px", color: "#888" }}>
                 Gemäß §19 UStG wird keine Umsatzsteuer berechnet (Kleinunternehmerregelung).
               </td>
             </tr>
           )}
-          {isMedical && !isKlein && (
+          {!strict && isMedical && !isKlein && (
             <tr>
               <td colSpan={5} style={{ padding: "8px 0 0 0", fontSize: "9px", color: "#888" }}>
                 Umsatzsteuerbefreit gemäß §4 Nr. 14a UStG (Heilbehandlung im Bereich der Humanmedizin).

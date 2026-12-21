@@ -13,7 +13,7 @@
  */
 import crypto from "node:crypto";
 import { appUrl, supabaseUrl } from "@/lib/auth-hook";
-import { escapeHtml, greeting, layout, paragraph, button, infoBox } from "@/lib/email-layout";
+import { escapeHtml, layout, paragraph, button, infoBox } from "@/lib/email-layout";
 
 export const BUCKET = "document-shares";
 export const MAX_ATTEMPTS = 5;
@@ -55,14 +55,15 @@ export function maskEmail(email: string): string {
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
 
-export interface PracticeInfo { name: string; email: string; phone: string }
+/** anrede: how the practice addresses its patients. "sie" unless the practice chose "du". */
+export interface PracticeInfo { name: string; email: string; phone: string; anrede?: "sie" | "du" }
 
 export function cleanPractice(raw: unknown): PracticeInfo | null {
   const p = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const name = clean(p.name, 120);
   if (!name) return null;
   const email = isValidEmail(p.email) ? String(p.email).trim() : "";
-  return { name, email, phone: clean(p.phone, 40) };
+  return { name, email, phone: clean(p.phone, 40), anrede: p.patientAnrede === "du" ? "du" : "sie" };
 }
 
 export function cleanMessage(v: unknown): string {
@@ -161,7 +162,7 @@ export async function userFromToken(authHeader: string | null): Promise<{ id: st
 /**
  * Sender details come from the practice's own stored settings (profiles.practice_data,
  * plaintext business data), never from the request: a misused account must not be
- * able to send "Deine Unterlagen von <any name>" from our domain.
+ * able to send "Ihre Unterlagen von <any name>" from our domain.
  */
 export async function practiceOf(userId: string): Promise<PracticeInfo | null> {
   const rows = await restJson<{ practice_data: unknown }[]>(`profiles?id=eq.${encodeURIComponent(userId)}&select=practice_data`);
@@ -280,6 +281,7 @@ const fmtDateDe = (iso: string) => {
 
 export interface ShareMailArgs {
   firstName: string;
+  lastName?: string;
   practice: PracticeInfo;
   link: string; // full link including #halfA
   factorType: "dob" | "code";
@@ -289,36 +291,42 @@ export interface ShareMailArgs {
 
 export function buildShareMail(a: ShareMailArgs): { subject: string; html: string; text: string } {
   const practice = escapeHtml(a.practice.name);
-  const subject = `Deine Unterlagen von ${a.practice.name}`;
+  const du = a.practice.anrede === "du";
+  const subject = `${du ? "Deine" : "Ihre"} Unterlagen von ${a.practice.name}`;
+  const fullName = [a.firstName, a.lastName].filter(Boolean).join(" ");
+  const hello = du ? `Hallo${a.firstName ? ` ${a.firstName}` : ""},` : `Guten Tag${fullName ? ` ${fullName}` : ""},`;
+  const provided = du ? "hat Dir Deine Unterlagen bereitgestellt." : "hat Ihnen Ihre Unterlagen bereitgestellt.";
+  const bye = du ? "Liebe Grüße" : "Freundliche Grüße";
   const how = a.factorType === "code"
-    ? "Zum Öffnen brauchst Du den sechsstelligen Code, den Du von der Praxis bekommen hast."
-    : "Zum Öffnen brauchst Du Dein Geburtsdatum.";
+    ? (du ? "Zum Öffnen brauchst Du den sechsstelligen Code, den Du von der Praxis bekommen hast." : "Zum Öffnen benötigen Sie den sechsstelligen Code, den Sie von der Praxis erhalten haben.")
+    : (du ? "Zum Öffnen brauchst Du Dein Geburtsdatum." : "Zum Öffnen benötigen Sie Ihr Geburtsdatum.");
+  const birthDate = du ? "Deinem Geburtsdatum" : "Ihrem Geburtsdatum";
   const messageHtml = a.message
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td style="border-left:3px solid #e3ddd8;padding:4px 0 4px 14px;font-family:Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#14151f;">${escapeHtml(a.message).replace(/\n/g, "<br>")}</td></tr></table>`
     : "";
   const contact = [a.practice.phone, a.practice.email].filter(Boolean).map(escapeHtml).join(" · ");
   const body = [
-    greeting(a.firstName),
-    paragraph(`${practice} hat Dir Deine Unterlagen bereitgestellt. ${escapeHtml(how)}`),
+    paragraph(escapeHtml(hello)),
+    paragraph(`${practice} ${provided} ${escapeHtml(how)}`),
     messageHtml,
     button(a.link, "Unterlagen öffnen"),
     infoBox("Gültig bis", fmtDateDe(a.expiresAt)),
-    paragraph(`Die Unterlagen liegen verschlüsselt vor. Nur Du kannst sie mit diesem Link und ${a.factorType === "code" ? "dem Code" : "Deinem Geburtsdatum"} öffnen. Antworten auf diese E-Mail gehen direkt an ${practice}.`),
-    `<p style="margin:28px 0 0;font-family:Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.65;color:#14151f;">Liebe Grüße</p><p style="margin:6px 0 0;font-family:Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#14151f;"><strong>${practice}</strong>${contact ? `<br><span style="color:#61626f;">${contact}</span>` : ""}</p>`,
+    paragraph(`Die Unterlagen liegen verschlüsselt vor. Nur ${du ? "Du kannst" : "Sie können"} sie mit diesem Link und ${a.factorType === "code" ? "dem Code" : birthDate} öffnen. Antworten auf diese E-Mail gehen direkt an ${practice}.`),
+    `<p style="margin:28px 0 0;font-family:Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.65;color:#14151f;">${bye}</p><p style="margin:6px 0 0;font-family:Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#14151f;"><strong>${practice}</strong>${contact ? `<br><span style="color:#61626f;">${contact}</span>` : ""}</p>`,
     `<p style="margin:24px 0 0;font-family:Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#61626f;">Versendet über das EPHIA Patient Management System im Auftrag von ${practice}.</p>`,
   ].filter(Boolean).join("\n");
-  const html = layout(`${a.practice.name} hat Dir Deine Unterlagen bereitgestellt.`, body, subject);
+  const html = layout(`${a.practice.name} ${provided}`, body, subject);
   const text = [
-    `Hallo${a.firstName ? ` ${a.firstName}` : ""},`,
+    hello,
     "",
-    `${a.practice.name} hat Dir Deine Unterlagen bereitgestellt. ${how}`,
+    `${a.practice.name} ${provided} ${how}`,
     a.message ? `\n${a.message}\n` : "",
     `Unterlagen öffnen: ${a.link}`,
     `Gültig bis: ${fmtDateDe(a.expiresAt)}`,
     "",
     `Antworten auf diese E-Mail gehen direkt an ${a.practice.name}.`,
     "",
-    "Liebe Grüße",
+    bye,
     a.practice.name,
     [a.practice.phone, a.practice.email].filter(Boolean).join(" · "),
   ].filter((l) => l !== undefined).join("\n");

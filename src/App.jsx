@@ -49,6 +49,9 @@ import MobileScaledPreview from "./components/treatment/MobileScaledPreview";
 import SettingsPage from "./components/settings/SettingsPage";
 import InvoicePreview from "./components/invoice/InvoicePreview";
 import HonorarvereinbarungPreview from "./components/invoice/HonorarvereinbarungPreview";
+import { withHistory } from "./utils/docHistory";
+import { savePhoto, loadPhotos } from "./lib/supabase/photos";
+import KostenvoranschlagPreview from "./components/invoice/KostenvoranschlagPreview";
 import SendToPatientDialog from "./components/invoice/SendToPatientDialog";
 import VoucherListView from "./components/voucher/VoucherListView";
 import VoucherCreateForm from "./components/voucher/VoucherCreateForm";
@@ -64,7 +67,7 @@ import InvoiceListView from "./components/invoices/InvoiceListView";
 import NotFoundPage from "./components/ui/NotFoundPage";
 import Select from "./components/ui/Select";
 import Modal from "./components/ui/Modal";
-import { HV_THRESHOLD, maxSteigerung, checkHvForInvoice, hvProblemText, maxGesamtWithin, hvSignedDate, HV_WAIVER_TEXT, HV_WAIVER_VERSION } from "./utils/hvRules";
+import { HV_THRESHOLD, HV_LAYOUT, hvLayoutOf, hvDocLabel, isKostenvoranschlag, maxSteigerung, checkHvForInvoice, hvProblemText, maxGesamtWithin, hvSignedDate, HV_WAIVER_TEXT, HV_WAIVER_VERSION } from "./utils/hvRules";
 import { recordHvWaiver } from "./lib/supabase/hvWaivers";
 
 // Rechnung/HV form: a page of its own, or the shared modal on the patient page
@@ -252,6 +255,9 @@ export default function EphiaInvoice() {
   const [consentHandbackPin, setConsentHandbackPin] = useState(false); // PIN gate visible on handback screen
   const pendingDocBehIdRef = useRef(null); // Behandlung ID to link next created doc to
   const [invoices, setInvoices] = useState([]);
+  // Always the newest list, also for saves that follow each other before the next render
+  const invoicesRef = useRef(invoices);
+  invoicesRef.current = invoices;
   const [behandlungen, setBehandlungen] = useState([]);
   const [activityLog, setActivityLog] = useState([]);
   const [vouchers, setVouchers] = useState([]);
@@ -272,7 +278,7 @@ export default function EphiaInvoice() {
   const [patientCreateModal, setPatientCreateModal] = useState(null); // null | "rechnung" | "hv" | "aufklaerung"
 
   const [validationErrors, setValidationErrors] = useState({});
-  const [previewTab, setPreviewTab] = useState("rechnung"); // "rechnung" | "honorar"
+  const [previewTab, setPreviewTab] = useState("rechnung"); // "rechnung" | "honorar" | "kosten" | "behandlung" | "consent"
   const [saveToast, setSaveToast] = useState("");  // empty = hidden, string = message
   const [toastIsError, setToastIsError] = useState(false); // red error variant of the toast
   // Show an app-native error toast (never a browser alert).
@@ -317,7 +323,7 @@ export default function EphiaInvoice() {
         setViewingInvoice(found);
         // Restore the correct preview tab from the URL so a direct link / page reload
         // shows the right document (and the download button targets the right element).
-        if (pathname.startsWith("/honorarvereinbarungen/")) setPreviewTab("honorar");
+        if (pathname.startsWith("/honorarvereinbarungen/")) setPreviewTab(isKostenvoranschlag(found) ? "kosten" : "honorar");
         else if (pathname.startsWith("/behandlungen/")) setPreviewTab("behandlung");
         else if (pathname.startsWith("/rechnungen/")) setPreviewTab("rechnung");
       }
@@ -377,6 +383,17 @@ export default function EphiaInvoice() {
   // ─── Document modal: Rechnung/HV opened from the patient page show in a modal ───
   const [docModalOpen, setDocModalOpen] = useState(false);
   const openDocModal = (inv, tab) => { setPreviewTab(tab); setViewingInvoice(inv); setDocModalOpen(true); };
+  // The document behind the active preview tab: element for the PDF, file name, print title
+  const previewTarget = (nr) => {
+    const [elementId, label] = {
+      behandlung: ["invoice-treatment-doc-preview", "Behandlungsdokumentation"],
+      honorar: ["hv-preview", "Honorarvereinbarung"],
+      kosten: ["kv-preview", "Kostenvoranschlag"],
+    }[previewTab] || ["invoice-preview", "Rechnung"];
+    return { elementId, filename: `${label}_${nr}.pdf`, title: `${label} ${nr}` };
+  };
+  // Tab a document from the HV form opens on
+  const hvTab = (inv) => (isKostenvoranschlag(inv) ? "kosten" : "honorar");
   const closeDocModal = () => { setDocModalOpen(false); setViewingInvoice(null); };
   // Any route change (Bearbeiten, back button, header nav) closes the modal
   useEffect(() => { setDocModalOpen(false); }, [pathname]);
@@ -384,7 +401,7 @@ export default function EphiaInvoice() {
   const docModalTitle = (inv) => {
     if (!inv) return "";
     if (inv._consentForm) return "Aufklärungsbogen";
-    if (inv._hvOnly) return "Honorarvereinbarung";
+    if (inv._hvOnly) return hvDocLabel(inv);
     if (inv._standalone) return "Behandlungsdokumentation";
     const nr = inv.invoiceMeta?.nummer;
     return nr && nr !== "\u2014" ? `Rechnung ${nr}` : "Rechnung";
@@ -1547,6 +1564,8 @@ export default function EphiaInvoice() {
       lineItems: items,
       hasHV,
       _hvOnly: hvOnlyMode || undefined,
+      _hvLayout: hvOnlyMode ? HV_LAYOUT : undefined,
+      _kvOnly: (hvOnlyMode && maxSteigerung(items) <= HV_THRESHOLD) || undefined,
       beratungOnly: isBeratungOnly || undefined,
       praeparat: isBeratungOnly ? "" : praeparat,
       einheit: isFiller ? "ml" : einheit,
@@ -1595,17 +1614,18 @@ export default function EphiaInvoice() {
 
         const amendingEntry = invoices.find((inv) => inv.id === amendingId);
         if (amendingEntry && amendingEntry._supabaseId) {
-          // Update existing
-          await updateDocAdapter(amendingEntry._supabaseId, entry);
-          setInvoices(invoices.map((inv) => (inv.id === amendingId ? { ...entry, _supabaseId: amendingEntry._supabaseId, _docType: genDocType, _behandlungId: genBehandlungId } : inv)));
-          logActivity(genPatientId, genDocType === "hv" ? "hv" : "rechnung", amendingEntry._supabaseId, "updated", `${genDocType === "hv" ? "Honorarvereinbarung" : "Rechnung"} ${entry.invoiceMeta?.nummer || ""} aktualisiert`);
+          // Update existing; a Behandlungsdoku inside the Rechnung keeps its change history
+          const amended = withHistory(amendingEntry, entry);
+          await updateDocAdapter(amendingEntry._supabaseId, amended);
+          setInvoices(invoices.map((inv) => (inv.id === amendingId ? { ...amended, _supabaseId: amendingEntry._supabaseId, _docType: genDocType, _behandlungId: genBehandlungId } : inv)));
+          logActivity(genPatientId, genDocType === "hv" ? "hv" : "rechnung", amendingEntry._supabaseId, "updated", `${genDocType === "hv" ? hvDocLabel(entry) : "Rechnung"} ${entry.invoiceMeta?.nummer || ""} aktualisiert`);
         } else {
           // Create new
           const created = await saveDocAdapter(entry, genDocType, genPatientId, genBehandlungId);
           const newEntry = { ...entry, _supabaseId: created.id, _docType: genDocType, _behandlungId: genBehandlungId, _createdAt: created.created_at || new Date().toISOString() };
           setInvoices([newEntry, ...invoices]);
           setViewingInvoice(newEntry);
-          logActivity(genPatientId, genDocType === "hv" ? "hv" : "rechnung", created.id, "created", `${genDocType === "hv" ? "Honorarvereinbarung" : "Rechnung"} ${entry.invoiceMeta?.nummer || ""} erstellt`);
+          logActivity(genPatientId, genDocType === "hv" ? "hv" : "rechnung", created.id, "created", `${genDocType === "hv" ? hvDocLabel(entry) : "Rechnung"} ${entry.invoiceMeta?.nummer || ""} erstellt`);
 
           // Redeem the applied voucher now that the invoice is saved (new invoices only)
           if (appliedVoucher && voucherBetrag > 0) {
@@ -1724,12 +1744,12 @@ export default function EphiaInvoice() {
     const docType = hvOnlyMode ? "hv" : (hasHV ? "invoice_with_hv" : "invoice");
     trackEvent(amendingId ? "document_edited" : "document_created", { type: docType, has_treatment_doc: !!entry.treatmentDoc }, session?.access_token);
     setAmendingId(null);
-    setPreviewTab(hvOnlyMode ? "honorar" : "rechnung");
+    setPreviewTab(hvOnlyMode ? hvTab(entry) : "rechnung");
     setHvOnlyMode(false); setBeratungOnly(false);
     if (patientCreateModal) {
       // Created from the patient page: the finished document replaces the form in the modal
       setPatientCreateModal(null);
-      openDocModal(entry, hvOnlyMode ? "honorar" : "rechnung");
+      openDocModal(entry, hvOnlyMode ? hvTab(entry) : "rechnung");
     } else {
       navigateToPreview(entry);
       window.scrollTo(0, 0);
@@ -1936,7 +1956,7 @@ export default function EphiaInvoice() {
     setIndicationType(inv.indicationType || (inv.invoiceMeta?.diagnose ? "medical" : "aesthetic"));
     setDiagnose(inv.invoiceMeta?.diagnose || "");
     setShowIndicationModal(false);
-    setHvOnlyMode(fromTab === "honorar" ? true : !!inv._hvOnly);
+    setHvOnlyMode(fromTab === "honorar" || fromTab === "kosten" ? true : !!inv._hvOnly);
     setBeratungOnly(!!inv.beratungOnly);
     setFromHvId(inv._fromHvId || null);
     setHvVerzicht(!!inv.hvVerzicht);
@@ -1950,7 +1970,7 @@ export default function EphiaInvoice() {
     if (docModalOpen && isPatientDetail && window.innerWidth >= 1024) {
       setDocModalOpen(false);
       setCreateSource("patientDetail");
-      setPatientCreateModal(fromTab === "honorar" || inv._hvOnly ? "hv" : "rechnung");
+      setPatientCreateModal(fromTab === "honorar" || fromTab === "kosten" || inv._hvOnly ? "hv" : "rechnung");
       return;
     }
     setPatientCreateModal(null);
@@ -2140,8 +2160,8 @@ export default function EphiaInvoice() {
 
   const handleDownloadCurrent = async () => {
     const nr = viewingInvoice?.invoiceMeta?.nummer || "X";
-    const elementId = previewTab === "behandlung" ? "invoice-treatment-doc-preview" : previewTab === "honorar" ? "hv-preview" : "invoice-preview";
-    const filename = previewTab === "behandlung" ? `Behandlungsdokumentation_${nr}.pdf` : previewTab === "honorar" ? `Honorarvereinbarung_${nr}.pdf` : `Rechnung_${nr}.pdf`;
+    const elementId = previewTarget(nr).elementId;
+    const filename = previewTarget(nr).filename;
     try {
       const result = await generatePDFBlob(elementId);
       if (!result) { showErrorToast("PDF konnte nicht erstellt werden: Dokument nicht gefunden."); return; }
@@ -2188,7 +2208,7 @@ export default function EphiaInvoice() {
     const toSync = docs.filter(d => docs.length === 1 || (d.treatmentDoc?.behandlungsDatum || "") === (beh.datum || ""));
     let synced = 0;
     for (const d of toSync) {
-      const updatedDoc = { ...d, treatmentDoc: { ...(d.treatmentDoc || {}), behandlungsDatum: behData.datum }, lastModifiedAt: new Date().toISOString() };
+      const updatedDoc = withHistory(d, { ...d, treatmentDoc: { ...(d.treatmentDoc || {}), behandlungsDatum: behData.datum }, lastModifiedAt: new Date().toISOString() });
       try {
         if (session && d._supabaseId) await updateDocAdapter(d._supabaseId, updatedDoc);
         setInvoices(prev => prev.map(inv => inv.id === d.id ? updatedDoc : inv));
@@ -2508,8 +2528,8 @@ export default function EphiaInvoice() {
 
   const handleShareCurrent = async () => {
     const nr = viewingInvoice?.invoiceMeta?.nummer || "X";
-    const elementId = previewTab === "behandlung" ? "invoice-treatment-doc-preview" : previewTab === "honorar" ? "hv-preview" : "invoice-preview";
-    const filename = previewTab === "behandlung" ? `Behandlungsdokumentation_${nr}.pdf` : previewTab === "honorar" ? `Honorarvereinbarung_${nr}.pdf` : `Rechnung_${nr}.pdf`;
+    const elementId = previewTarget(nr).elementId;
+    const filename = previewTarget(nr).filename;
     try {
       const result = await generatePDFBlob(elementId);
       if (!result) return;
@@ -2533,21 +2553,21 @@ export default function EphiaInvoice() {
 
   const handlePrintCurrentDoc = () => {
     const nr = viewingInvoice?.invoiceMeta?.nummer || "X";
-    const elementId = previewTab === "behandlung" ? "invoice-treatment-doc-preview" : previewTab === "honorar" ? "hv-preview" : "invoice-preview";
-    const title = previewTab === "behandlung" ? `Behandlungsdokumentation ${nr}` : previewTab === "honorar" ? `Honorarvereinbarung ${nr}` : `Rechnung ${nr}`;
+    const elementId = previewTarget(nr).elementId;
+    const title = previewTarget(nr).title;
     trackEvent("pdf_printed", { type: previewTab }, session?.access_token);
     printElement(elementId, title);
   };
 
   const handleViewHV = (inv) => {
-    setPreviewTab("honorar");
+    setPreviewTab(hvTab(inv));
     navigateToPreview(inv);
   };
 
   const handlePrintHV = (inv) => {
-    setPreviewTab("honorar");
+    setPreviewTab(hvTab(inv));
     navigateToPreview(inv);
-    setTimeout(() => printElement("hv-preview", `Honorarvereinbarung ${inv.invoiceMeta.nummer}`), 100);
+    setTimeout(() => printElement(isKostenvoranschlag(inv) ? "kv-preview" : "hv-preview", `${hvDocLabel(inv)} ${inv.invoiceMeta.nummer}`), 100);
   };
 
   // Generate PDF blob from element (handles hidden elements on mobile)
@@ -2740,10 +2760,10 @@ export default function EphiaInvoice() {
   const handleDownloadHV = (inv) => {
     const prevViewing = viewingInvoice;
     setViewingInvoice(inv);
-    setPreviewTab("honorar");
+    setPreviewTab(hvTab(inv));
     navigate(`/honorarvereinbarungen/${inv._supabaseId || String(inv.id)}`);
     setTimeout(async () => {
-      await shareOrDownloadPDF("hv-preview", `Honorarvereinbarung_${inv.invoiceMeta.nummer}.pdf`);
+      await shareOrDownloadPDF(isKostenvoranschlag(inv) ? "kv-preview" : "hv-preview", `${hvDocLabel(inv)}_${inv.invoiceMeta.nummer}.pdf`);
       navigate(-1);
       setViewingInvoice(prevViewing);
     }, 200);
@@ -3007,13 +3027,13 @@ export default function EphiaInvoice() {
         return (
           <div className="fixed inset-0 bg-black bg-opacity-30 z-50 flex items-center justify-center">
             <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm mx-4">
-              <h3 className="text-sm font-semibold text-gray-800 mb-2">{delInv?._consentForm ? "Aufklärungsbogen löschen?" : delInv?._hvOnly ? "Honorarvereinbarung löschen?" : "Rechnung löschen?"}</h3>
+              <h3 className="text-sm font-semibold text-gray-800 mb-2">{delInv?._consentForm ? "Aufklärungsbogen löschen?" : delInv?._hvOnly ? `${hvDocLabel(delInv)} löschen?` : "Rechnung löschen?"}</h3>
               <p className="text-xs text-gray-500 mb-4">
                 {delInv?._consentForm
                   ? "Möchtest Du diesen Aufklärungsbogen wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden."
                   : delHasHV
                   ? `Rechnung Nr. ${delInv?.invoiceMeta.nummer} hat eine zugehörige Honorarvereinbarung. Möchtest Du beides löschen oder nur die Rechnung löschen und die HV behalten?`
-                  : `Möchtest Du ${delInv?._hvOnly ? "diese Honorarvereinbarung" : `Rechnung Nr. ${delInv?.invoiceMeta.nummer}`} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
+                  : `Möchtest Du ${isKostenvoranschlag(delInv) ? "diesen Kostenvoranschlag" : delInv?._hvOnly ? "diese Honorarvereinbarung" : `Rechnung Nr. ${delInv?.invoiceMeta.nummer}`} wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`
                 }
               </p>
               <div className="flex flex-wrap gap-2 justify-end">
@@ -3890,10 +3910,10 @@ export default function EphiaInvoice() {
                 wunschGesamt > 0 && (
                   effectiveMaxSteigerung > 3.5
                     ? <div className="mt-2 px-3 py-2 bg-green-50 border border-green-200 rounded text-xs text-green-700">
-                        Steigerungssatz über 3,5-fach — Honorarvereinbarung ist erforderlich.
+                        Steigerungssatz über 3,5-fach: Honorarvereinbarung ist erforderlich. Präparat und Gesamtkosten stehen auf dem Kostenvoranschlag, der dazu erstellt wird.
                       </div>
                     : <div className="mt-2 px-3 py-2 bg-gray-50 border border-[#DFE3EB] rounded text-xs text-gray-500">
-                        Steigerungssatz unter 3,5-fach — keine Honorarvereinbarung nötig.
+                        Alle Sätze liegen bei höchstens 3,5-fach. Du brauchst keine Honorarvereinbarung, erstellt wird nur ein Kostenvoranschlag.
                       </div>
                 )
               ) : (
@@ -3991,17 +4011,16 @@ export default function EphiaInvoice() {
           <div className="flex-1 min-w-0 sticky top-4 self-start hidden lg:block">
             <div className="rounded-lg border border-[#DFE3EB] overflow-hidden">
               <div className="px-4 py-2.5 border-b border-gray-100 bg-gray-50">
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{hvOnlyMode ? "Vorschau Honorarvereinbarung" : "Vorschau Rechnung"}</p>
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{hvOnlyMode ? "Vorschau" : "Vorschau Rechnung"}</p>
               </div>
               <PreviewScaler>
                 {hvOnlyMode ? (
-                  <HonorarvereinbarungPreview
-                    practice={practice}
-                    patient={patient}
-                    invoiceMeta={invoiceMeta}
-                    lineItems={liveItems}
-                    isStandalone
-                  />
+                  <div className="space-y-4">
+                    {maxSteigerung(liveItems) > HV_THRESHOLD && (
+                      <HonorarvereinbarungPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} isStandalone />
+                    )}
+                    <KostenvoranschlagPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} withHv={maxSteigerung(liveItems) > HV_THRESHOLD} />
+                  </div>
                 ) : (
                   <InvoicePreview
                     practice={practice}
@@ -4053,13 +4072,12 @@ export default function EphiaInvoice() {
             <div className="flex-1 overflow-auto pb-6 px-2" style={{ WebkitOverflowScrolling: "touch" }}>
               <MobileScaledPreview a4Width={794} className="w-full">
                 {hvOnlyMode ? (
-                  <HonorarvereinbarungPreview
-                    practice={practice}
-                    patient={patient}
-                    invoiceMeta={invoiceMeta}
-                    lineItems={liveItems}
-                    isStandalone
-                  />
+                  <div className="space-y-4">
+                    {maxSteigerung(liveItems) > HV_THRESHOLD && (
+                      <HonorarvereinbarungPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} isStandalone />
+                    )}
+                    <KostenvoranschlagPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} withHv={maxSteigerung(liveItems) > HV_THRESHOLD} />
+                  </div>
                 ) : (
                   <InvoicePreview
                     practice={practice}
@@ -4546,6 +4564,10 @@ export default function EphiaInvoice() {
             invoices={invoices}
             behandlungen={behandlungen}
             docsMigrated={docsMigrated.current}
+            photoApi={session && currentMEK ? {
+              load: (ids) => loadPhotos({ token: session.access_token, userId: user.id, mek: currentMEK, ids }),
+              save: (documentId, id, src) => savePhoto({ token: session.access_token, userId: user.id, mek: currentMEK, documentId, id, src }),
+            } : null}
             kleinunternehmer={practice.kleinunternehmer}
             practice={practice}
             activityLog={activityLog}
@@ -4558,7 +4580,7 @@ export default function EphiaInvoice() {
             onLinkDocToBehandlung={handleLinkDocToBehandlung}
             onBack={() => navigate("/patients")}
             onView={(inv) => openDocModal(inv, "rechnung")}
-            onViewHV={(inv) => openDocModal(inv, "honorar")}
+            onViewHV={(inv) => openDocModal(inv, hvTab(inv))}
             onDownload={handleDownloadInvoice}
             onDownloadHV={handleDownloadHV}
             onCreateInvoice={(p, behId) => { pendingDocBehIdRef.current = behId || null; handleNewForPatient(p); }}
@@ -4593,7 +4615,8 @@ export default function EphiaInvoice() {
             onPrint={(inv) => { setPreviewTab("rechnung"); navigateToPreview(inv); setTimeout(() => printElement("invoice-preview", `Rechnung ${inv.invoiceMeta.nummer}`), 100); }}
             onPrintHV={handlePrintHV}
             onDelete={(id) => setConfirmDeleteId(id)}
-            onUpdateInvoice={async (updated, isNew) => {
+            onUpdateInvoice={async (incoming, isNew) => {
+              let updated = incoming;
               if (updated._deleted) {
                 if (session && updated._supabaseId) {
                   try { await deleteDocAdapter(updated._supabaseId); }
@@ -4618,13 +4641,19 @@ export default function EphiaInvoice() {
                 await syncBehandlungToDoc(updated, null);
               }
               else {
-                const previous = invoices.find(inv => inv.id === updated.id);
+                const previous = invoicesRef.current.find(inv => inv.id === updated.id);
+                // Keeps the content from before the change (§ 630f Abs. 1 BGB)
+                updated = withHistory(previous, updated);
+                invoicesRef.current = invoicesRef.current.map(inv => inv.id === updated.id ? updated : inv);
                 setInvoices(prev => prev.map(inv => inv.id === updated.id ? updated : inv));
                 if (session && updated._supabaseId) {
                   try {
                     await updateDocAdapter(updated._supabaseId, updated);
                     logActivity(updated._patientDbId, updated._docType || "behandlungsdoku", updated._supabaseId, "updated", "Dokument aktualisiert");
-                  } catch (e) { console.error("Failed to persist treatment update:", e); }
+                  } catch (e) {
+                    console.error("Failed to persist treatment update:", e);
+                    showErrorToast("Die Änderung konnte nicht gespeichert werden: " + (e?.message || e));
+                  }
                 }
                 await syncBehandlungToDoc(updated, previous?.treatmentDoc?.behandlungsDatum);
               }
@@ -4884,8 +4913,14 @@ export default function EphiaInvoice() {
           const isStandaloneTD = !!viewingInvoice._standalone;
           const linkedHV = viewingInvoice._fromHvId ? invoices.find((inv) => inv.id === viewingInvoice._fromHvId) : null;
           const viewHasHV = isHvOnly || (!isStandaloneTD && (linkedHV || (viewingInvoice.hasHV != null ? viewingInvoice.hasHV : (viewingInvoice.lineItems || []).some((it) => it.steigerung != null && it.steigerung > 3.5))));
+          const viewHvDoc = linkedHV || viewingInvoice;
+          const viewHvLayout = hvLayoutOf(viewHvDoc);
+          const isKvOnly = isKostenvoranschlag(viewingInvoice);
+          const viewHasHvTab = viewHasHV && !isKvOnly && !isKostenvoranschlag(linkedHV);
+          // Old HVs already list the Präparat themselves, so they get no Kostenvoranschlag
+          const viewHasKv = isHvOnly && viewHvLayout >= 2;
           const viewHasTD = !isHvOnly && !!(viewingInvoice.treatmentDoc && (viewingInvoice.treatmentDoc.markers?.length > 0 || viewingInvoice.treatmentDoc.amount));
-          const hasTabs = !isHvOnly && !isStandaloneTD && (viewHasHV || viewHasTD);
+          const hasTabs = isHvOnly ? viewHasHvTab && viewHasKv : !isStandaloneTD && (viewHasHvTab || viewHasTD);
           const previewFacePhoto = viewingInvoice.treatmentDoc?.facePhoto || "";
           const a4Px = 793; // 210mm in px
           // Use practice settings from when document was created (fall back to current for older docs)
@@ -4908,20 +4943,28 @@ export default function EphiaInvoice() {
                 )}
                 {hasTabs && (
                   <div className="flex gap-1">
-                    <button
+                    {!isHvOnly && <button
                       className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs rounded-lg border transition ${previewTab === "rechnung" ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 border-[#DFE3EB] hover:bg-gray-50"}`}
                       onClick={() => setPreviewTab("rechnung")}
                     >
                       <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                       <span className="hidden sm:inline">Rechnung</span>
-                    </button>
-                    {viewHasHV && (
+                    </button>}
+                    {viewHasHvTab && (
                       <button
                         className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs rounded-lg border transition ${previewTab === "honorar" ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 border-[#DFE3EB] hover:bg-gray-50"}`}
                         onClick={() => setPreviewTab("honorar")}
                       >
                         <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
                         <span className="hidden sm:inline">Honorarvereinbarung</span>
+                      </button>
+                    )}
+                    {viewHasKv && (
+                      <button
+                        className={`inline-flex items-center px-3 sm:px-4 py-2 text-xs rounded-lg border transition ${previewTab === "kosten" ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 border-[#DFE3EB] hover:bg-gray-50"}`}
+                        onClick={() => setPreviewTab("kosten")}
+                      >
+                        <span>Kosten&shy;voranschlag</span>
                       </button>
                     )}
                     {viewHasTD && (
@@ -4936,7 +4979,7 @@ export default function EphiaInvoice() {
                   </div>
                 )}
                 {/* HV status badge */}
-                {(previewTab === "honorar" || isHvOnly) && (() => {
+                {previewTab !== "kosten" && (previewTab === "honorar" || isHvOnly) && (() => {
                   const hvSigs = (linkedHV || viewingInvoice)?._signatures;
                   const hvSignedUpload = (linkedHV || viewingInvoice)?._signedHvUpload;
                   if (hvSignedUpload) return <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-medium bg-green-100 text-green-700 rounded">Unterschrieben</span>;
@@ -4974,12 +5017,17 @@ export default function EphiaInvoice() {
                 )}
               </div>
             </div>
-            {previewTab === "honorar" && viewHasHV && !isHvOnly && (
+            {previewTab === "honorar" && viewHasHvTab && !isHvOnly && (
               <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 sm:px-4 py-2.5 text-xs text-amber-800 mb-3 mx-auto" style={{ maxWidth: "210mm" }}>
                 {linkedHV
                   ? <><strong>Verknüpfte Honorarvereinbarung:</strong> Diese HV wurde vor der Rechnung erstellt und ist mit dieser Rechnung verknüpft.</>
                   : <><strong>Hinweis:</strong> Die Honorarvereinbarung enthält ausschließlich die ärztlichen Leistungen (GOÄ-Ziffern). Sachkosten und Präparatskosten werden in der Rechnung gesondert ausgewiesen.</>
                 }
+              </div>
+            )}
+            {isHvOnly && viewHvLayout < 2 && !hvIsFullySigned && !viewingInvoice._signatures?.patient && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 sm:px-4 py-2.5 text-xs text-amber-800 mb-3 mx-auto" style={{ maxWidth: "210mm" }}>
+                Diese Honorarvereinbarung hat noch den alten Aufbau mit Präparatkosten. Wenn sie noch nicht unterschrieben ist, öffne „Bearbeiten“ und speichere sie neu: Dann enthält sie nur die Angaben nach § 2 Abs. 2 GOÄ, und die Präparatkosten stehen auf einem eigenen Kostenvoranschlag.
               </div>
             )}
             {/* Single document render — desktop shows full size, mobile scales it down */}
@@ -4994,7 +5042,9 @@ export default function EphiaInvoice() {
                     einheit={viewingInvoice.einheit || viewingInvoice.treatmentDoc?.einheit || "SE"}
                     facePhoto={previewFacePhoto}
                   />
-                ) : previewTab === "honorar" && viewHasHV ? (
+                ) : previewTab === "kosten" && viewHasKv ? (
+                  <KostenvoranschlagPreview practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} withHv={!isKvOnly} />
+                ) : previewTab === "honorar" && viewHasHvTab ? (
                   signedHvUpload ? (
                     signedHvUpload.type === "image" ? (
                       <div style={{ width: "210mm", minHeight: "297mm", background: "white", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "20px" }}>
@@ -5011,7 +5061,7 @@ export default function EphiaInvoice() {
                       </div>
                     )
                   ) : (
-                    <HonorarvereinbarungPreview practice={viewPractice} patient={(linkedHV || viewingInvoice).patient} invoiceMeta={(linkedHV || viewingInvoice).invoiceMeta} lineItems={(linkedHV || viewingInvoice).lineItems} isStandalone={!!(linkedHV ? linkedHV._hvOnly : viewingInvoice._hvOnly)} signatures={(linkedHV || viewingInvoice)._signatures} onSignatureClick={() => setShowSignatureModal(true)} onDoctorSign={(linkedHV || viewingInvoice)._signatures?.patient && !(linkedHV || viewingInvoice)._signatures?.doctor ? () => setShowHvDoctorSign(true) : undefined} />
+                    <HonorarvereinbarungPreview practice={viewPractice} patient={(linkedHV || viewingInvoice).patient} invoiceMeta={(linkedHV || viewingInvoice).invoiceMeta} lineItems={(linkedHV || viewingInvoice).lineItems} layout={viewHvLayout} isStandalone={!!(linkedHV ? linkedHV._hvOnly : viewingInvoice._hvOnly)} signatures={(linkedHV || viewingInvoice)._signatures} onSignatureClick={() => setShowSignatureModal(true)} onDoctorSign={(linkedHV || viewingInvoice)._signatures?.patient && !(linkedHV || viewingInvoice)._signatures?.doctor ? () => setShowHvDoctorSign(true) : undefined} />
                   )
                 ) : (
                   <InvoicePreview hvVerzicht={!!viewingInvoice.hvVerzicht} practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} begruendung={viewingInvoice.begruendung} targetGesamt={viewingInvoice.targetGesamt} voucherRedemption={viewingInvoice.voucherRedemption} paymentStatus={viewingInvoice.paymentStatus} />
@@ -5030,7 +5080,9 @@ export default function EphiaInvoice() {
                       einheit={viewingInvoice.einheit || viewingInvoice.treatmentDoc?.einheit || "SE"}
                       facePhoto={previewFacePhoto}
                     />
-                  ) : previewTab === "honorar" && viewHasHV ? (
+                  ) : previewTab === "kosten" && viewHasKv ? (
+                  <KostenvoranschlagPreview practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} withHv={!isKvOnly} />
+                ) : previewTab === "honorar" && viewHasHvTab ? (
                     signedHvUpload ? (
                       signedHvUpload.type === "image" ? (
                         <div style={{ width: a4Px, minHeight: 200, background: "white", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "16px" }}>
@@ -5047,7 +5099,7 @@ export default function EphiaInvoice() {
                         </div>
                       )
                     ) : (
-                      <HonorarvereinbarungPreview practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} isStandalone={!!viewingInvoice._hvOnly} signatures={viewingInvoice._signatures} onSignatureClick={() => setShowSignatureModal(true)} onDoctorSign={viewingInvoice._signatures?.patient && !viewingInvoice._signatures?.doctor ? () => setShowHvDoctorSign(true) : undefined} />
+                      <HonorarvereinbarungPreview practice={viewPractice} patient={viewHvDoc.patient} invoiceMeta={viewHvDoc.invoiceMeta} lineItems={viewHvDoc.lineItems} layout={viewHvLayout} isStandalone={!!viewHvDoc._hvOnly} signatures={viewHvDoc._signatures} onSignatureClick={() => setShowSignatureModal(true)} onDoctorSign={viewHvDoc._signatures?.patient && !viewHvDoc._signatures?.doctor ? () => setShowHvDoctorSign(true) : undefined} />
                     )
                   ) : (
                     <InvoicePreview hvVerzicht={!!viewingInvoice.hvVerzicht} practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} begruendung={viewingInvoice.begruendung} targetGesamt={viewingInvoice.targetGesamt} voucherRedemption={viewingInvoice.voucherRedemption} paymentStatus={viewingInvoice.paymentStatus} />
@@ -5083,6 +5135,7 @@ export default function EphiaInvoice() {
                     token: session.access_token,
                     email: rec.email || pat.email || "",
                     firstName: rec.vorname || pat.vorname || "",
+                    lastName: rec.nachname || pat.nachname || "",
                     dob: rec.geburtsdatum || pat.geburtsdatum || "",
                     practice: { name: viewPractice.name || "", email: viewPractice.email || "", phone: viewPractice.phone || "" },
                   };

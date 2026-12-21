@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { isKostenvoranschlag } from "../../utils/hvRules";
 import { PrimaryButton, ListSearch, thCls } from "../ui/ListCard";
 import { fmtDate, fmt, evalAmount } from "../../utils/helpers";
 import { resolveConsentTemplate, consentTemplateLabel } from "../consent/consentTemplateStore";
@@ -285,7 +286,7 @@ export default function InvoiceListView({ invoices, kleinunternehmer, onView, on
         hvInvoices.length === 0 ? (
           <div className="px-5 py-8 text-center">
             <p className="text-sm text-gray-500">Keine Honorarvereinbarungen vorhanden.</p>
-            <p className="text-xs text-gray-400 mt-1">Honorarvereinbarungen werden automatisch erstellt, wenn der Steigerungssatz über 3,5 liegt.</p>
+            <p className="text-xs text-gray-400 mt-1">Eine Honorarvereinbarung brauchst Du ab einem Steigerungssatz über 3,5. Sie muss vor der Behandlung unterschrieben sein.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -315,7 +316,7 @@ export default function InvoiceListView({ invoices, kleinunternehmer, onView, on
                       <span className="text-sm font-medium text-gray-700">{nachname}</span>
                     </td>
                     <td className="px-3 py-3 align-middle">
-                      <span className="text-sm text-gray-500">{inv.invoiceMeta.nummer}</span>
+                      <span className="text-sm text-gray-500">{isKostenvoranschlag(inv) ? "Kostenvoranschlag" : inv.invoiceMeta.nummer}</span>
                     </td>
                     <td className="px-3 py-3 align-middle">
                       <span className="text-sm text-gray-500">{fmtDate(inv.invoiceMeta.datum)}</span>

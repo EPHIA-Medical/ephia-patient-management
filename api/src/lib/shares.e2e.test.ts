@@ -158,7 +158,7 @@ describe("secure document sending, end to end", () => {
     expect(mail.to).toEqual(["anna.muster@example.de"]);
     expect(mail.from).toBe('"Praxis Test über EPHIA" <noreply@ephia.de>');
     expect(mail.reply_to).toBe("praxis@example.de");
-    expect(mail.subject).toBe("Deine Unterlagen von Praxis Test");
+    expect(mail.subject).toBe("Ihre Unterlagen von Praxis Test");
     expect(mail.text).not.toContain("RE-0004");
     expect(mail.text).not.toContain("1988");
 

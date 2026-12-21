@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
 
   const files = Array.isArray(body.files) ? (body.files as InFile[]) : [];
   const factor = (body.factor || {}) as { type?: string; verifier?: unknown };
-  const recipient = (body.recipient || {}) as { email?: unknown; first_name?: unknown };
+  const recipient = (body.recipient || {}) as { email?: unknown; first_name?: unknown; last_name?: unknown };
   const message = cleanMessage(body.message);
   const factorType = factor.type === "code" ? "code" : factor.type === "dob" ? "dob" : "";
 
@@ -134,6 +134,7 @@ export async function POST(req: NextRequest) {
   try {
     const mail = buildShareMail({
       firstName: typeof recipient.first_name === "string" ? recipient.first_name.trim().slice(0, 60) : "",
+      lastName: typeof recipient.last_name === "string" ? recipient.last_name.trim().slice(0, 60) : "",
       practice,
       link,
       factorType,

@@ -7,6 +7,17 @@
 
 export const HV_THRESHOLD = 3.5;
 
+// Layout of the printed HV. 2 = only what § 2 Abs. 2 GOÄ allows (Nummer, Bezeichnung,
+// Steigerungssatz, Betrag, Erstattungshinweis); Präparat and other costs are on the
+// separate Kostenvoranschlag. HVs without `_hvLayout` keep the old layout, because they
+// may already have been signed in that form. Saving the form again moves them to 2.
+export const HV_LAYOUT = 2;
+export const hvLayoutOf = (doc) => (doc && doc._hvLayout) || 1;
+
+// Made in the HV form, but no rate above 3,5-fach: only a Kostenvoranschlag, nothing to sign
+export const isKostenvoranschlag = (doc) => !!(doc && doc._hvOnly && doc._kvOnly);
+export const hvDocLabel = (doc) => (isKostenvoranschlag(doc) ? "Kostenvoranschlag" : "Honorarvereinbarung");
+
 const localDate = (iso) => {
   if (!iso) return null;
   const d = new Date(iso);
@@ -32,7 +43,7 @@ export function hvSignedDate(hv) {
 // Does this HV allow billing above 3,5-fach for a treatment on treatmentDate?
 // Returns { ok, reason, signedOn } with reason "missing" | "unsigned" | "signed_after" | "exceeds".
 export function checkHvForInvoice(hv, treatmentDate, invoiceItems) {
-  if (!hv || !hv._hvOnly) return { ok: false, reason: "missing" };
+  if (!hv || !hv._hvOnly || hv._kvOnly) return { ok: false, reason: "missing" };
   const signedOn = hvSignedDate(hv);
   if (!signedOn) return { ok: false, reason: "unsigned" };
   if (treatmentDate && signedOn > treatmentDate) return { ok: false, reason: "signed_after", signedOn };

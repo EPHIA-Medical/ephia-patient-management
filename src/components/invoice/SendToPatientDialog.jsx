@@ -12,7 +12,7 @@ import CopyButton from "../ui/CopyButton";
 // click (Safari drops the share permission after async work).
 //
 // docs:   [{ key: "rechnung"|"behandlung"|…, label, elementId, filename, ref }]
-// secure: { token, email, firstName, dob, practice: { name, email, phone } } (optional)
+// secure: { token, email, firstName, lastName, dob, practice: { name, email, phone } } (optional)
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
 
@@ -114,7 +114,7 @@ export default function SendToPatientDialog({ docs, makeFile, onClose, onDone, s
         token: secure.token,
         files: chosenDocs.map((d) => ({ kind: d.key, ref: d.ref, label: d.label, file: files[d.key] })),
         factor: { type: factorType, value: factorType === "code" ? code : dobValue },
-        recipient: { email: email.trim(), first_name: secure.firstName || "" },
+        recipient: { email: email.trim(), first_name: secure.firstName || "", last_name: secure.lastName || "" },
         message,
       });
       setResult({ ...res, code });
@@ -192,7 +192,7 @@ export default function SendToPatientDialog({ docs, makeFile, onClose, onDone, s
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Persönliche Nachricht (optional)</label>
-                <textarea className={inputCls} rows={2} maxLength={500} value={message} placeholder="z.B. Schön, dass Du da warst." onChange={(e) => setMessage(e.target.value)} />
+                <textarea className={inputCls} rows={2} maxLength={500} value={message} placeholder="z.B. Vielen Dank für Ihren Besuch." onChange={(e) => setMessage(e.target.value)} />
                 <p className="text-[11px] text-gray-400 mt-1">Bitte keine Gesundheitsdaten in die Nachricht, sie steht unverschlüsselt in der E-Mail.</p>
               </div>
               {!secure.practice?.name && <p className="text-xs text-amber-700 bg-amber-50 rounded-md px-3 py-2">Bitte trage zuerst den Praxisnamen in den Praxiseinstellungen ein.</p>}

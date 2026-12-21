@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { SUPABASE_URL } from "./src/lib/supabase/client.js";
 
 // Short commit hash of the build, shown in the footer and published as
 // /version.json so open tabs can notice a newer deploy
@@ -27,7 +28,7 @@ const SHARE_CSP = [
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' data:",
-  "connect-src https://api.pms.ephia.de https://grfngjgjiipbgntsduom.supabase.co",
+  `connect-src https://api.pms.ephia.de ${SUPABASE_URL}`,
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",

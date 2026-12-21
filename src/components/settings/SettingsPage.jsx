@@ -2,6 +2,8 @@ import React, { useMemo, useState, useEffect } from "react";
 import InfoTooltip from "../ui/InfoTooltip";
 import Spinner from "../ui/Spinner";
 import ConsentTemplateEditor from "./ConsentTemplateEditor";
+import { photoIdsOf } from "../../utils/docHistory";
+import { loadPhotos, savePhoto } from "../../lib/supabase/photos";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, pgv } from "../../lib/supabase/client";
 import { computePatientHash, getPatientIdentifier, encryptData, wrapMEKWithPassword } from "../../lib/crypto";
 import { supabaseUpdateProfile } from "../../lib/supabase/profiles";
@@ -102,7 +104,7 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
   };
 
   const [exportLoading, setExportLoading] = React.useState(false);
-  const handleExportData = () => {
+  const handleExportData = async () => {
     setExportLoading(true);
     try {
       // Build decrypted patient list (full data for restore)
@@ -135,8 +137,19 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
         invoices: exportInvoices,
       };
 
+      // Photos are stored apart from the documents: { id: data URL }, referenced by treatmentDoc.photos
+      // and _history. A backup that would miss a photo fails instead of looking complete.
+      const photoIds = [...new Set((invoices || []).flatMap(photoIdsOf))];
+      const photos = photoIds.length ? await loadPhotos({ token: session?.access_token, userId: session?.user?.id || userId, mek: currentMEK, ids: photoIds }) : {};
+      const lost = photoIds.filter((id) => !photos[id]).length;
+      if (lost) throw new Error(`${lost} ${lost === 1 ? "Foto konnte" : "Fotos konnten"} nicht geladen werden`);
+
       const json = JSON.stringify(exportData, null, 2);
-      const blob = new Blob([json], { type: "application/json" });
+      // Appended in pieces, so many photos do not have to fit into one string
+      const parts = photoIds.length
+        ? [json.slice(0, json.lastIndexOf("}")).trimEnd(), ',\n  "photos": {', ...photoIds.map((id, i) => `${i ? "," : ""}\n    ${JSON.stringify(id)}: ${JSON.stringify(photos[id])}`), "\n  }\n}"]
+        : [json];
+      const blob = new Blob(parts, { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -212,7 +225,7 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
         if (p.id) { try { await supabaseDeletePatient(accessToken, p.id); } catch (err) { console.warn("Delete patient failed:", err); } }
       }
 
-      const fail = { patients: 0, behandlungen: 0, documents: 0 };
+      const fail = { patients: 0, behandlungen: 0, documents: 0, photos: 0 };
 
       // 3. Recreate patients (encryption_version 1, email = patient_hash; never
       //    plaintext). Build old→new id map to re-link behandlungen/documents.
@@ -254,7 +267,14 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
           const newPatientId = _patientId != null ? (patientIdMap[_patientId] || null) : null;
           const newBehId = _behandlungId != null ? (behIdMap[_behandlungId] || null) : null;
           const { ciphertext, iv } = await encryptData(body, currentMEK);
-          await supabaseCreateDocument(accessToken, uid, newPatientId, newBehId, _docType || "rechnung", ciphertext, iv, 2);
+          const createdDoc = await supabaseCreateDocument(accessToken, uid, newPatientId, newBehId, _docType || "rechnung", ciphertext, iv, 2);
+          for (const photoId of photoIdsOf(body)) {
+            try {
+              const src = data.photos?.[photoId];
+              if (!src) throw new Error("Photo missing in backup");
+              await savePhoto({ token: accessToken, userId: uid, mek: currentMEK, documentId: createdDoc.id, id: photoId, src });
+            } catch (err) { fail.photos++; console.warn("Restore photo failed:", err); }
+          }
         } catch (err) { fail.documents++; console.warn("Restore document failed:", err); }
       }
 
@@ -267,10 +287,10 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
         });
       } catch (err) { console.warn("Failed to set migration version:", err); }
 
-      const failed = fail.patients + fail.behandlungen + fail.documents;
+      const failed = fail.patients + fail.behandlungen + fail.documents + fail.photos;
       showToast(
         failed > 0
-          ? `Wiederherstellung mit Fehlern: ${fail.patients} Patient:innen, ${fail.behandlungen} Behandlungen, ${fail.documents} Dokumente konnten NICHT wiederhergestellt werden. Bitte bewahre die Backup-Datei auf. Die Seite wird neu geladen.`
+          ? `Wiederherstellung mit Fehlern: ${fail.patients} Patient:innen, ${fail.behandlungen} Behandlungen, ${fail.documents} Dokumente, ${fail.photos} Fotos konnten NICHT wiederhergestellt werden. Bitte bewahre die Backup-Datei auf. Die Seite wird neu geladen.`
           : "Wiederherstellung erfolgreich. Die Seite wird neu geladen.",
         { error: failed > 0, duration: 6000 }
       );
@@ -359,6 +379,16 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-1">Land</label>
           <input className={inputCls2 + " bg-gray-50 text-gray-400 cursor-not-allowed"} value="Deutschland" disabled />
+        </div>
+        <div>
+          <label className="flex items-center gap-1 text-xs font-medium text-gray-500 mb-1">
+            Anrede der Patient:innen
+            <InfoTooltip>Gilt für alles, was Patient:innen von Dir bekommen: Behandlungsdokumentation, E-Mail mit den Unterlagen und die Seite zum Öffnen. Die Aufklärungsbögen verwenden immer „Sie“.</InfoTooltip>
+          </label>
+          <Select className={inputCls2 + " bg-white"} value={draft.patientAnrede === "du" ? "du" : "sie"} onChange={(e) => set({ patientAnrede: e.target.value })}>
+            <option value="sie">Sie</option>
+            <option value="du">Du</option>
+          </Select>
         </div>
       </div>
       <div className="p-4 bg-gray-50 rounded-lg">

@@ -270,7 +270,7 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
 
       {/* Contact info footer */}
       <div style={{ marginTop: "40px", fontSize: "10.5px", color: "#666", borderTop: "1px solid #e5e5e5", paddingTop: "14px" }}>
-        Bei Fragen zu Deiner Behandlung erreichst Du uns
+        {practice.patientAnrede === "du" ? "Bei Fragen zu Deiner Behandlung erreichst Du uns" : "Bei Fragen zu Ihrer Behandlung erreichen Sie uns"}
         {practice.phone ? ` unter ${fmtPhone(practice.phone)}` : ""}
         {practice.phone && practice.email ? " oder " : !practice.phone && practice.email ? " unter " : ""}
         {practice.email ? practice.email : ""}

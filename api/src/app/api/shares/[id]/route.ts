@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       attempts_left: Math.max(0, MAX_ATTEMPTS - s.attempts),
       expires_at: s.expires_at,
       key_salt: state === "ok" ? s.key_salt : undefined,
-      practice: { name: s.practice?.name || "", email: s.practice?.email || "", phone: s.practice?.phone || "" },
+      practice: { name: s.practice?.name || "", email: s.practice?.email || "", phone: s.practice?.phone || "", anrede: s.practice?.anrede === "du" ? "du" : "sie" },
     }, { headers });
   } catch (e) {
     console.error("[shares] meta failed:", e);

@@ -17,7 +17,7 @@ async function call(path, { method = "GET", token, body } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw Object.assign(new Error("Keine Verbindung zum Server. Bitte prüfe Deine Internetverbindung."), { status: 0 });
+    throw Object.assign(new Error("Keine Verbindung zum Server. Bitte die Internetverbindung prüfen."), { status: 0 });
   }
   let data = {};
   try { data = await res.json(); } catch { /* empty */ }
@@ -72,7 +72,7 @@ export const fetchShareMeta = (id) => call(`/api/shares/${encodeURIComponent(id)
  */
 export async function unlockShare({ id, halfAB64, factorType, value, keySaltB64 }) {
   const answer = normalizeAnswer(factorType, value);
-  if (!answer) throw Object.assign(new Error(factorType === "code" ? "Der Code hat sechs Ziffern." : "Bitte gib Dein Geburtsdatum als TT.MM.JJJJ ein."), { status: 400 });
+  if (!answer) throw Object.assign(new Error(factorType === "code" ? "Der Code hat sechs Ziffern." : "Bitte das Geburtsdatum als TT.MM.JJJJ eingeben."), { status: 400 });
   const keySalt = fromB64url(keySaltB64);
   const verifier = await deriveVerifier(answer, keySalt);
   const res = await call(`/api/shares/${encodeURIComponent(id)}/unlock`, { method: "POST", body: { verifier } });
@@ -80,7 +80,7 @@ export async function unlockShare({ id, halfAB64, factorType, value, keySaltB64 
   const out = [];
   for (const f of res.files) {
     const r = await fetch(f.url);
-    if (!r.ok) throw new Error("Die Unterlagen konnten nicht geladen werden. Bitte versuche es noch einmal.");
+    if (!r.ok) throw new Error("Die Unterlagen konnten nicht geladen werden. Bitte noch einmal versuchen.");
     const data = new Uint8Array(await r.arrayBuffer());
     const pdf = await decryptBytes(key, f.iv, data);
     out.push({ label: await decryptText(key, f.label_iv, f.label_enc), blob: new Blob([pdf], { type: "application/pdf" }) });

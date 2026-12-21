@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { hvDocLabel } from "../../utils/hvRules";
 import { fmtDate } from "../../utils/helpers";
 import Select from "../ui/Select";
 
@@ -21,7 +22,7 @@ export default function PatientTimeline({
         entityType: inv._docType || (inv._consentForm ? "aufklaerung" : inv._hvOnly ? "hv" : inv._standalone ? "behandlungsdoku" : "rechnung"),
         entityId: inv._supabaseId,
         actionType: "created",
-        description: `${inv._consentForm || inv._docType === "aufklaerung" ? "Aufklärungsbogen" : inv._hvOnly || inv._docType === "hv" ? "Honorarvereinbarung" : inv._standalone || inv._docType === "behandlungsdoku" ? "Behandlungsdoku" : "Rechnung"} erstellt${inv.invoiceMeta?.nummer && inv.invoiceMeta.nummer !== "\u2014" ? ` (${inv.invoiceMeta.nummer})` : ""}`,
+        description: `${inv._consentForm || inv._docType === "aufklaerung" ? "Aufklärungsbogen" : inv._hvOnly || inv._docType === "hv" ? hvDocLabel(inv) : inv._standalone || inv._docType === "behandlungsdoku" ? "Behandlungsdoku" : "Rechnung"} erstellt${inv.invoiceMeta?.nummer && inv.invoiceMeta.nummer !== "\u2014" ? ` (${inv.invoiceMeta.nummer})` : ""}`,
         _createdAt: inv._createdAt || inv.savedAt,
         _inv: inv,
       }));

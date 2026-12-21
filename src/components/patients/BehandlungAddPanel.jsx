@@ -8,6 +8,7 @@ import InfoTooltip, { Tooltip } from "../ui/InfoTooltip";
 import { serializeMarkers } from "../treatment/markerUtils";
 import { emptyPraeparat, getPraeparate, praepLetter, praeparatTotals, storedPreisStr, withPraeparate } from "../../utils/praeparate";
 import Select from "../ui/Select";
+import { hvDocLabel } from "../../utils/hvRules";
 
 export default function BehandlungAddPanel({
   patient, email, rawData, patientDbId, matchingInvoices, rechnungsInvoices, copySourceDocs = [], practice,
@@ -60,7 +61,7 @@ export default function BehandlungAddPanel({
     const base = d._standalone
       ? "Behandlungsdoku"
       : d._hvOnly
-        ? "Honorarvereinbarung"
+        ? hvDocLabel(d)
         : (d.invoiceMeta?.nummer && d.invoiceMeta.nummer !== "—" ? d.invoiceMeta.nummer : "Rechnung");
     const n = (d.treatmentDoc?.markers || []).length;
     const punkte = n > 0 ? ` (${n} ${n === 1 ? "Punkt" : "Punkte"})` : "";

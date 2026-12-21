@@ -16,6 +16,9 @@ const HALF_A = window.location.hash.replace(/^#/, "");
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
 
+// How the practice addresses its patients (practice setting); "Sie" unless it chose "Du"
+const pick = (practice, sie, du) => (practice?.anrede === "du" ? du : sie);
+
 function Card({ children }) {
   return (
     <main className="page">
@@ -27,8 +30,8 @@ function Card({ children }) {
 function PracticeHead({ practice }) {
   return (
     <header>
-      <p className="eyebrow">Deine Unterlagen</p>
-      <h1 className="title">{practice?.name || "Deine Praxis"}</h1>
+      <p className="eyebrow">{pick(practice, "Ihre", "Deine")} Unterlagen</p>
+      <h1 className="title">{practice?.name || pick(practice, "Ihre Praxis", "Deine Praxis")}</h1>
     </header>
   );
 }
@@ -99,14 +102,17 @@ function SharePage() {
   if (loadError) return <Card><p className="text">{loadError}</p></Card>;
   if (!meta) return <Card><p className="text">Wird geladen …</p></Card>;
 
+  const t = (sie, du) => pick(meta.practice, sie, du);
   if (meta.state !== "ok") {
+    const contactPractice = t("Bitte wenden Sie sich an Ihre Praxis", "Bitte wende Dich an Deine Praxis");
+    const resend = t("sie kann Ihnen die Unterlagen erneut senden.", "sie kann Dir die Unterlagen erneut senden.");
     const text = {
-      broken: "Dieser Link ist unvollständig. Bitte öffne ihn direkt aus der E-Mail, ohne ihn abzuschreiben.",
-      unknown: "Diesen Link gibt es nicht. Bitte öffne ihn direkt aus der E-Mail.",
-      expired: "Dieser Link ist abgelaufen. Bitte wende Dich an Deine Praxis, sie kann Dir die Unterlagen erneut senden.",
-      revoked: "Dieser Link wurde von der Praxis zurückgezogen. Bitte wende Dich an Deine Praxis.",
-      locked: "Dieser Link ist nach mehreren falschen Eingaben gesperrt. Bitte wende Dich an Deine Praxis, sie kann Dir die Unterlagen erneut senden.",
-      error: "Die Seite ist gerade nicht erreichbar. Bitte versuche es später noch einmal.",
+      broken: "Dieser Link ist unvollständig. Bitte direkt aus der E-Mail öffnen, ohne ihn abzuschreiben.",
+      unknown: "Diesen Link gibt es nicht. Bitte direkt aus der E-Mail öffnen.",
+      expired: `Dieser Link ist abgelaufen. ${contactPractice}, ${resend}`,
+      revoked: `Dieser Link wurde von der Praxis zurückgezogen. ${contactPractice}.`,
+      locked: `Dieser Link ist nach mehreren falschen Eingaben gesperrt. ${contactPractice}, ${resend}`,
+      error: "Die Seite ist gerade nicht erreichbar. Bitte später noch einmal versuchen.",
     }[meta.state] || "Dieser Link ist nicht mehr gültig.";
     return (
       <Card>
@@ -135,7 +141,7 @@ function SharePage() {
             </div>
           ))}
         </div>
-        <p className="small">Die Unterlagen wurden nur in Deinem Browser entschlüsselt. Der Link ist bis {fmtDate(meta.expires_at)} gültig.</p>
+        <p className="small">Die Unterlagen wurden nur in {t("Ihrem", "Deinem")} Browser entschlüsselt. Der Link ist bis {fmtDate(meta.expires_at)} gültig.</p>
         <Contact practice={meta.practice} />
       </Card>
     );
@@ -147,7 +153,9 @@ function SharePage() {
       <PracticeHead practice={meta.practice} />
       <form onSubmit={submit}>
         <label htmlFor="factor" className="label">
-          {isCode ? "Gib den sechsstelligen Code ein, den Du von der Praxis bekommen hast." : "Gib zum Öffnen Dein Geburtsdatum ein."}
+          {isCode
+            ? t("Geben Sie den sechsstelligen Code ein, den Sie von der Praxis erhalten haben.", "Gib den sechsstelligen Code ein, den Du von der Praxis bekommen hast.")
+            : t("Geben Sie zum Öffnen Ihr Geburtsdatum ein.", "Gib zum Öffnen Dein Geburtsdatum ein.")}
         </label>
         <input
           id="factor"
@@ -165,7 +173,7 @@ function SharePage() {
         </button>
       </form>
       <p className="small">
-        Die Unterlagen sind verschlüsselt und werden erst in Deinem Browser lesbar. Nach {meta.attempts_left} {meta.attempts_left === 1 ? "weiteren falschen Eingabe" : "falschen Eingaben"} wird der Link gesperrt.
+        Die Unterlagen sind verschlüsselt und werden erst in {t("Ihrem", "Deinem")} Browser lesbar. Nach {meta.attempts_left} {meta.attempts_left === 1 ? "weiteren falschen Eingabe" : "falschen Eingaben"} wird der Link gesperrt.
       </p>
       <Contact practice={meta.practice} />
     </Card>
