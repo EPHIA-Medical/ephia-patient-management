@@ -9,6 +9,7 @@
 import { FACE_IMAGE_B64 } from "../../constants";
 import faceSvg from "./charts/face.svg?raw";
 import profileSvg from "./charts/profile.svg?raw";
+import headBackSvg from "./charts/head_back.svg?raw";
 import neckSvg from "./charts/neck.svg?raw";
 import handsBackSvg from "./charts/hands_back.svg?raw";
 import handsPalmSvg from "./charts/hands_palm.svg?raw";
@@ -19,6 +20,7 @@ const svgUrl = (svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent
 export const CHARTS = [
   { id: "face", label: "Gesicht", src: svgUrl(faceSvg), png: FACE_IMAGE_B64 },
   { id: "profile", label: "Profil", src: svgUrl(profileSvg) },
+  { id: "head_back", label: "Hinterkopf & Nacken", src: svgUrl(headBackSvg) },
   { id: "neck", label: "Hals & Dekolleté", src: svgUrl(neckSvg) },
   { id: "hands_back", label: "Handrücken", src: svgUrl(handsBackSvg) },
   { id: "hands_palm", label: "Handflächen", src: svgUrl(handsPalmSvg) },

@@ -267,7 +267,7 @@ export function vectorInstruction(vt) {
   if (vt.mode === "linie") return vt.lineStart ? `${k} auf das Ende der Linie.` : `${k} auf den Eintrittspunkt, dann auf das Ende der Linie. Der Pfeil zeigt die Vorschubrichtung.`;
   if (vt.mode === "markierung") return vt.activeGuide ? `${k} entlang der Struktur auf den nächsten Punkt. Zum Abschließen auf Fertig, Enter oder noch einmal auf den letzten Punkt.` : `${k} auf den Anfang, dann Punkt für Punkt entlang einer Struktur, die Du beim nächsten Mal wiederfinden möchtest, zum Beispiel eine markante Falte. Markierungen haben keine Menge.`;
   if (vt.mode === "faecher") return vt.activeFan ? `${k} auf das Ende des nächsten Arms. Zum Abschließen auf den Eintrittspunkt oder auf Fertig.` : `${k} auf den Eintrittspunkt, dann auf das Ende jedes Arms.`;
-  return `${k} auf das Gesicht, um einen Punkt zu setzen, oder auf einen gesetzten Punkt oder eine Linie, um sie zu bearbeiten oder zu löschen.`;
+  return `${k} auf die Zeichnung, um einen Punkt zu setzen, oder auf einen gesetzten Punkt oder eine Linie, um sie zu bearbeiten oder zu löschen.`;
 }
 
 export function VectorToolbar({ vt }) {

@@ -1,4 +1,4 @@
-import { evalAmount } from "./helpers";
+import { evalAmount, parseDE } from "./helpers";
 import { treatmentPoints } from "./markers";
 
 // ═══════════════════ Präparate on a Behandlungsdoku ═══════════════════
@@ -16,14 +16,15 @@ export const praepLetter = (i) => LETTERS[i] || String(i + 1);
 // required for Dermalfiller (Klasse-III-Medizinprodukt, Rückverfolgbarkeit nach § 630f BGB).
 // `verfall` is the expiry month ("2028-03"), `rekonstitution` the dilution as typed
 // ("50 SE in 1,25 ml NaCl 0,9 %"); both optional.
-export const emptyPraeparat = (einheit = "SE") => ({ name: "", einheit, amount: "", charge: "", verfall: "", rekonstitution: "" });
+// `preisProEinheit` is the price per unit for the amount in the Hinweis für Patient:in (utils/patientBetrag.js).
+export const emptyPraeparat = (einheit = "SE") => ({ name: "", einheit, amount: "", charge: "", verfall: "", rekonstitution: "", preisProEinheit: "" });
 
 export function getPraeparate(td) {
   const t = td || {};
   if (Array.isArray(t.praeparate) && t.praeparate.length > 0) {
-    return t.praeparate.map((p) => ({ name: p.name || "", einheit: p.einheit || t.einheit || "SE", amount: p.amount || "", charge: p.charge || "", verfall: p.verfall || "", rekonstitution: p.rekonstitution || "" }));
+    return t.praeparate.map((p) => ({ name: p.name || "", einheit: p.einheit || t.einheit || "SE", amount: p.amount || "", charge: p.charge || "", verfall: p.verfall || "", rekonstitution: p.rekonstitution || "", preisProEinheit: p.preisProEinheit || "" }));
   }
-  return [{ name: t.praeparat || "", einheit: t.einheit || "SE", amount: t.amount || "", charge: t.charge || "", verfall: "", rekonstitution: "" }];
+  return [{ name: t.praeparat || "", einheit: t.einheit || "SE", amount: t.amount || "", charge: t.charge || "", verfall: "", rekonstitution: "", preisProEinheit: "" }];
 }
 
 export const markerPraepIdx = (m, count = Infinity) => {
@@ -43,6 +44,14 @@ export function praeparatTotals(td) {
   });
 }
 
+// Einkaufspreis per unit saved for a Präparat in the Praxis settings, "" when there is none
+export const storedPreisStr = (saved, name, einheit) => {
+  const n = (name || "").trim().toLowerCase();
+  if (!n) return "";
+  const s = (saved || []).find((x) => (x.name || "").trim().toLowerCase() === n && (!x.einheit || !einheit || x.einheit === einheit));
+  return s && parseDE(s.preisStr || "") > 0 ? s.preisStr.trim() : "";
+};
+
 const fmtNum = (v) => (v % 1 === 0 ? String(v) : v.toFixed(2).replace(/0+$/, "").replace(".", ","));
 
 // "40 SE" from markers, or the typed amount when no points are documented
@@ -59,7 +68,7 @@ export const praeparateSummary = (td) => praeparatTotals(td)
 // typed amount of the first Präparat when there are no points.
 export function withPraeparate(td, praeparate) {
   const list = (praeparate && praeparate.length > 0 ? praeparate : [emptyPraeparat()])
-    .map((p) => ({ name: (p.name || "").trim(), einheit: p.einheit || "SE", amount: (p.amount || "").trim(), charge: (p.charge || "").trim(), verfall: (p.verfall || "").trim(), rekonstitution: (p.rekonstitution || "").trim() }));
+    .map((p) => ({ name: (p.name || "").trim(), einheit: p.einheit || "SE", amount: (p.amount || "").trim(), charge: (p.charge || "").trim(), verfall: (p.verfall || "").trim(), rekonstitution: (p.rekonstitution || "").trim(), preisProEinheit: (p.preisProEinheit || "").trim() }));
   const markers = treatmentPoints(td && td.markers);
   const total = Math.round(markers.reduce((s, m) => s + evalAmount(m.amount), 0) * 100) / 100;
   return {

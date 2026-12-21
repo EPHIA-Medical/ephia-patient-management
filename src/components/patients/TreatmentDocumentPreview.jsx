@@ -5,6 +5,8 @@ import { getPraeparate, praeparatTotals, praepMengeStr } from "../../utils/praep
 import { isVector, vectorSummary, makeVectorImage } from "../treatment/vectors";
 import { chartById, chartPng, markerView, usedViews } from "../treatment/charts";
 import { isGuide, treatmentPoints } from "../../utils/markers";
+import { nachsorgeLabels } from "../../utils/nachsorge";
+import { patientBetragStr, patientBetragRechenweg } from "../../utils/patientBetrag";
 
 // ═══════════════════ Treatment Document Preview (for PDF) ═══════════════════
 
@@ -66,7 +68,9 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
   const totalStr = totalUnits % 1 === 0 ? totalUnits.toString() : totalUnits.toFixed(2).replace(/0+$/, "").replace(".", ",");
   const pat = patient || {};
   const hinweis = showPatientHinweis ? (td.patientHinweis || "").trim() : "";
-  const betrag = showPatientHinweis ? (td.patientBetrag || "").trim() : "";
+  const betrag = showPatientHinweis ? patientBetragStr({ ...td, einheit: td.einheit || einh }) : "";
+  const rechenweg = betrag ? patientBetragRechenweg({ ...td, einheit: td.einheit || einh }) : "";
+  const nachsorge = nachsorgeLabels(td);
   const hasBank = !!(practice.iban || practice.bankName || practice.paypal);
   const patName = [pat.vorname, pat.nachname].filter(Boolean).join(" ") || pat.name || "";
 
@@ -232,6 +236,14 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
         </div>
       )}
 
+      {/* Aftercare advice ticked in "Abschluss"; printed whether or not the Behandlung is closed */}
+      {nachsorge.length > 0 && (
+        <div style={{ marginTop: "8px", marginBottom: "16px" }}>
+          <div style={S.sectionTitle}>Nachsorge</div>
+          {nachsorge.map((text) => <div key={text} style={{ fontSize: "11px", color: "#333" }}>• {text}</div>)}
+        </div>
+      )}
+
       {/* Patient-facing note + optional amount with bank details */}
       {(hinweis || betrag) && (
         <div style={{ marginTop: "8px", marginBottom: "16px" }}>
@@ -239,7 +251,7 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
           {hinweis && <div style={{ fontSize: "11px", color: "#333", whiteSpace: "pre-wrap", marginBottom: betrag ? "8px" : 0 }}>{hinweis}</div>}
           {betrag && (
             <div style={{ fontSize: "11px", color: "#333" }}>
-              <div style={{ fontWeight: 600, marginBottom: hasBank ? "4px" : 0 }}>Zu zahlender Betrag: {fmtBetrag(betrag)} €</div>
+              <div style={{ fontWeight: 600, marginBottom: hasBank ? "4px" : 0 }}>Zu zahlender Betrag: {fmtBetrag(betrag)} €{rechenweg && <span style={{ fontWeight: 400, color: "#666" }}> ({rechenweg})</span>}</div>
               {hasBank && (
                 <div style={{ color: "#444" }}>
                   {practice.bankName && <div>{practice.bankName}</div>}

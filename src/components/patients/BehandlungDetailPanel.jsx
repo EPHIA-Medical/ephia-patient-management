@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { fmtDate, todayLocal, parseDE, toDE, evalAmount, buildLineItems, calcWeightedForGesamt, calcGesamt, fmtUnits, nextInvoiceNumber, fmtBetrag } from "../../utils/helpers";
 import { MarkerDot, serializeMarkers, fmtNum } from "../treatment/markerUtils";
-import { getPraeparate, praeparatTotals, praepMengeStr, praepLetter, markerPraepIdx, emptyPraeparat, withPraeparate, praeparateSummary } from "../../utils/praeparate";
+import { getPraeparate, praeparatTotals, praepMengeStr, praepLetter, markerPraepIdx, emptyPraeparat, withPraeparate, praeparateSummary, storedPreisStr as savedPreisStr } from "../../utils/praeparate";
+import { NACHSORGE } from "../../utils/nachsorge";
+import { patientBetragStr, patientBetragRechenweg } from "../../utils/patientBetrag";
+import PatientBetragField from "./PatientBetragField";
 import { treatmentDateOf } from "../../utils/copySources";
 import { resolveConsentTemplate } from "../consent/consentTemplateStore";
 import PraeparatAutocomplete from "../ui/PraeparatAutocomplete";
@@ -34,7 +37,8 @@ export default function BehandlungDetailPanel({
   const [inlineTempNotes, setInlineTempNotes] = useState("");
   const [editHinweis, setEditHinweis] = useState(false);
   const [inlineTempHinweis, setInlineTempHinweis] = useState("");
-  const [inlineTempBetrag, setInlineTempBetrag] = useState("");
+  // Draft for PatientBetragField: markers, praeparate (with prices), patientBetrag, patientBetragModus
+  const [inlineTempBetrag, setInlineTempBetrag] = useState(null);
   const [inlineTempMarkers, setInlineTempMarkers] = useState([]);
   const [inlineTempPhoto, setInlineTempPhoto] = useState("");
   // Region shown in the large chart when points sit on several regions
@@ -61,6 +65,8 @@ export default function BehandlungDetailPanel({
   const praepCount = praeparate.length;
   const multiPraep = praepCount > 1;
   const praepTotals = praeparatTotals({ ...td, praeparat: praep, einheit: einh });
+  const patientBetrag = patientBetragStr({ ...td, praeparate });
+  const patientRechenweg = patientBetragRechenweg({ ...td, praeparate });
   const unitFor = (m) => (multiPraep ? (praeparate[markerPraepIdx(m, praepCount)]?.einheit || einh) : einh);
   const datumStr = td.behandlungsDatum ? fmtDate(td.behandlungsDatum) : "–";
   // Legacy records carry the invoice inside the Behandlungsdoku itself
@@ -99,7 +105,11 @@ export default function BehandlungDetailPanel({
     if (field === "date") updatedTd.behandlungsDatum = value;
     if (field === "praeparate") updatedTd = withPraeparate(updatedTd, value);
     if (field === "notes") updatedTd.notes = value;
-    if (field === "hinweis") { updatedTd.patientHinweis = (value.text || "").trim(); updatedTd.patientBetrag = (value.betrag || "").trim(); }
+    if (field === "hinweis") { updatedTd.patientHinweis = (value.text || "").trim(); updatedTd.patientBetrag = (value.betrag.patientBetrag || "").trim();
+      updatedTd.patientBetragModus = value.betrag.patientBetragModus || "";
+      // Only the prices change here; the rest of the record may already be locked
+      if (value.betrag.patientBetragModus === "einheit") updatedTd.praeparate = value.betrag.praeparate.map((p) => ({ ...p, preisProEinheit: (p.preisProEinheit || "").trim() }));
+    }
     if (field === "markers") updatedTd.markers = serializeMarkers(value);
     const updated = { ...inv, treatmentDoc: updatedTd, lastModifiedAt: new Date().toISOString() };
     if (onUpdateInvoice) onUpdateInvoice(updated);
@@ -129,12 +139,7 @@ export default function BehandlungDetailPanel({
   // ── Schnellrechnung helpers ──
   // Auslagen may only be billed at the actual Einkaufspreis (§ 10 GOÄ); it is kept per Präparat
   // in the Praxis settings and prefilled from there.
-  const storedPreisStr = (name, einheit) => {
-    const n = (name || "").trim().toLowerCase();
-    if (!n) return "";
-    const s = (practice.praeparate || []).find((x) => (x.name || "").trim().toLowerCase() === n && (!x.einheit || !einheit || x.einheit === einheit));
-    return s && parseDE(s.preisStr || "") > 0 ? s.preisStr.trim() : "";
-  };
+  const storedPreisStr = (name, einheit) => savedPreisStr(practice.praeparate, name, einheit);
   const isFillerSession = (practice.praeparate || []).some((s) => s.typ === "filler" && s.name && s.name.trim().toLowerCase() === (praep || "").trim().toLowerCase());
   const qMainUnits = multiPraep ? (praepTotals[0]?.units || 0) : totalUnits;
   const qMainEinh = praepTotals[0]?.einheit || einh;
@@ -274,13 +279,6 @@ export default function BehandlungDetailPanel({
 
   // Abschluss
   const VERTRAEGLICHKEIT = [["keine", "Keine Auffälligkeiten"], ["haematom", "Hämatom"], ["schwellung", "Schwellung"], ["vasovagal", "Vasovagale Reaktion"], ["sonstiges", "Sonstiges"]];
-  const NACHSORGE = [
-    ["aufrecht", "4 Stunden aufrecht bleiben, nicht hinlegen"],
-    ["sport", "24 Stunden kein Sport, keine Sauna, kein Alkohol"],
-    ["massage", "Behandelte Areale nicht massieren oder reiben"],
-    ["warnzeichen", "Warnzeichen und Kontaktweg besprochen"],
-    ["blatt", "Nachsorgeblatt mitgegeben"],
-  ];
   const nachsorge = td.nachsorge || [];
   const toggleNachsorge = (k) => { if (!locked) saveTd({ nachsorge: nachsorge.includes(k) ? nachsorge.filter((x) => x !== k) : [...nachsorge, k] }); };
   const vtLabel = (VERTRAEGLICHKEIT.find(([k]) => k === td.vertraeglichkeit) || [])[1];
@@ -636,6 +634,7 @@ export default function BehandlungDetailPanel({
                       </label>
                     ))}
                   </div>
+                  <p className="text-xs text-gray-500 mt-1">Ausgew&auml;hlte Punkte stehen auf der Behandlungsdokumentation, auch ohne Abschluss.</p>
                 </div>
                 <div>
                   <span className={lblCls}>Kontrolltermin <span className="normal-case tracking-normal font-normal">(optional)</span></span>
@@ -735,20 +734,19 @@ export default function BehandlungDetailPanel({
               {/* Hinweis für Patient:in (printed on the PDF), billing: stays editable after the lock */}
               <div className="pt-3 border-t border-gray-100">
                 {!editHinweis ? (
-                  <div {...clickEdit(() => { setInlineTempHinweis(td.patientHinweis || ""); setInlineTempBetrag(td.patientBetrag || ""); setEditHinweis(true); })} className={editableCls}>
+                  <div {...clickEdit(() => { setInlineTempHinweis(td.patientHinweis || ""); setInlineTempBetrag({ markers: td.markers || [], praeparate, patientBetrag: td.patientBetrag || "", patientBetragModus: td.patientBetragModus || "" }); setEditHinweis(true); })} className={editableCls}>
                     {fieldLabel("Hinweis für Patient:in")}
                     <div className="text-sm text-gray-600 mt-0.5">
                       <p className="whitespace-pre-wrap">{td.patientHinweis || <span className="text-gray-400">Hinzufügen …</span>}</p>
-                      {td.patientBetrag && <p className="mt-0.5 font-medium text-gray-700">Betrag: {fmtBetrag(td.patientBetrag)} &euro;</p>}
+                      {patientBetrag && <p className="mt-0.5 font-medium text-gray-700">Betrag: {fmtBetrag(patientBetrag)} &euro;{patientRechenweg && <span className="font-normal text-gray-500"> ({patientRechenweg})</span>}</p>}
                     </div>
                   </div>
                 ) : (
                   <div>
                     <span className={lblCls}>Hinweis f&uuml;r Patient:in</span>
                     <textarea autoFocus className={inputCls + " w-full mt-0.5"} rows={3} placeholder="Erscheint auf dem PDF" value={inlineTempHinweis} onChange={(e) => setInlineTempHinweis(e.target.value)} />
-                    <div className="relative w-36 mt-1.5">
-                      <input type="text" inputMode="decimal" className={inputCls + " w-full pr-7"} placeholder="Betrag, z.B. 45,00" value={inlineTempBetrag} onChange={(e) => setInlineTempBetrag(e.target.value)} />
-                      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-gray-400">&euro;</span>
+                    <div className="mt-1.5">
+                      <PatientBetragField td={inlineTempBetrag} savedPraeparate={practice.praeparate} inputCls={inputCls} onChange={(patch) => setInlineTempBetrag((v) => ({ ...v, ...patch }))} />
                     </div>
                     <p className="text-[10px] text-gray-400 mt-1">Mit Betrag werden Deine Bankdaten aus den Praxis-Einstellungen mitgedruckt.</p>
                     <div className="flex gap-2 mt-1">

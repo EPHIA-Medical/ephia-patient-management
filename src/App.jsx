@@ -59,6 +59,7 @@ import PatientListView from "./components/patients/PatientListView";
 import ExpandableCard from "./components/patients/ExpandableCard";
 import TreatmentDocPreview from "./components/patients/TreatmentDocumentPreview";
 import PatientDetailView from "./components/patients/PatientDetailView";
+import StatisticsPage from "./components/statistics/StatisticsPage";
 import InvoiceListView from "./components/invoices/InvoiceListView";
 import NotFoundPage from "./components/ui/NotFoundPage";
 import Select from "./components/ui/Select";
@@ -136,13 +137,14 @@ export default function EphiaInvoice() {
   const isVoucherListPage = pathname === "/gutscheine";
   const isVoucherCreatePage = pathname === "/gutscheine/erstellen";
   const isVoucherPreviewPage = pathname.startsWith("/gutscheine/") && pathname.split("/")[2] && pathname.split("/")[2] !== "erstellen";
+  const isStatisticsPage = pathname === "/statistik";
   const isSettingsPage = pathname === "/einstellungen" || pathname.startsWith("/einstellungen/");
   const settingsSection = isSettingsPage ? (pathname.split("/")[2] || "praxis") : null;
   const settingsTemplateId = isSettingsPage ? (pathname.split("/")[3] || null) : null;
   const isKnownRoute = pathname === "/" || pathname === "/patients" || pathname === "/erstellen"
     || pathname === "/agb" || pathname === "/impressum" || pathname === "/datenschutz" || pathname === "/avv"
     || isPatientDetail || isCreatePage || isListPage || isPreviewPage || isConsentPage
-    || isVoucherListPage || isVoucherCreatePage || isVoucherPreviewPage || isSettingsPage;
+    || isVoucherListPage || isVoucherCreatePage || isVoucherPreviewPage || isStatisticsPage || isSettingsPage;
   const activeDocId = isPreviewPage ? pathname.split("/")[2] : null;
   const activeVoucherId = isVoucherPreviewPage ? pathname.split("/")[2] : null;
   const activePatientId = isPatientDetail ? pathname.split("/")[2] : null;
@@ -2971,6 +2973,13 @@ export default function EphiaInvoice() {
             >
               <span className="sm:hidden"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 4H6a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V8a2 2 0 00-2-2h-6V2" /></svg></span><span className="hidden sm:inline">Gutscheine</span>
             </button>
+            {patients.length > 0 && (<button
+              className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${isStatisticsPage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
+              onClick={() => navigate("/statistik")}
+              aria-label="Statistik"
+            >
+              <span className="sm:hidden"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 20h16M7 16v-5m5 5V5m5 11V9" /></svg></span><span className="hidden sm:inline">Statistik</span>
+            </button>)}
             <div className="border-l border-[#DFE3EB] h-5 mx-0.5 sm:mx-1 hidden sm:block"></div>
             <button
               className={`relative text-xs px-2 sm:px-3 py-1.5 rounded border transition ${isSettingsPage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
@@ -4132,6 +4141,9 @@ export default function EphiaInvoice() {
           />
           );
         })()}
+
+        {/* ═══ STATISTIK ═══ */}
+        {isStatisticsPage && <StatisticsPage invoices={invoices} kleinunternehmer={practice.kleinunternehmer} />}
 
         {/* ═══ VOUCHER LIST ═══ */}
         {isVoucherListPage && (

@@ -2,10 +2,11 @@ import React from "react";
 import { fmtDate, fmtUnits, toDE } from "../../utils/helpers";
 import { trackEvent } from "../../lib/analytics";
 import PraeparatAutocomplete from "../ui/PraeparatAutocomplete";
+import PatientBetragField from "./PatientBetragField";
 import TreatmentMap from "../treatment/TreatmentMap";
 import InfoTooltip, { Tooltip } from "../ui/InfoTooltip";
 import { serializeMarkers } from "../treatment/markerUtils";
-import { emptyPraeparat, getPraeparate, praepLetter, praeparatTotals, withPraeparate } from "../../utils/praeparate";
+import { emptyPraeparat, getPraeparate, praepLetter, praeparatTotals, storedPreisStr, withPraeparate } from "../../utils/praeparate";
 import Select from "../ui/Select";
 
 export default function BehandlungAddPanel({
@@ -51,6 +52,7 @@ export default function BehandlungAddPanel({
   // Patient-facing note + optional amount (printed on the Behandlungsdoku PDF, unlike internal Notizen)
   const [patientHinweis, setPatientHinweis] = React.useState(editingTreatmentInv?.treatmentDoc?.patientHinweis || "");
   const [patientBetrag, setPatientBetrag] = React.useState(editingTreatmentInv?.treatmentDoc?.patientBetrag || "");
+  const [patientBetragModus, setPatientBetragModus] = React.useState(editingTreatmentInv?.treatmentDoc?.patientBetragModus || "");
 
   const docLabel = (d) => {
     const iso = d.treatmentDoc?.behandlungsDatum || d.invoiceMeta?.datum || "";
@@ -71,7 +73,7 @@ export default function BehandlungAddPanel({
     // A documented treatment brings all its Präparate (the points refer to them by index); the
     // Chargennummer belongs to the earlier treatment and is never taken over
     if (src.treatmentDoc) {
-      const list = getPraeparate(src.treatmentDoc).map((p) => ({ ...p, charge: "" }));
+      const list = getPraeparate(src.treatmentDoc).map((p) => ({ ...p, charge: "", preisProEinheit: patientBetragModus ? storedPreisStr(practice.praeparate, p.name, p.einheit) : "" }));
       setNewTreatmentPraeparate(list.length > 0 ? list : [emptyPraeparat()]);
       const srcMarkers = src.treatmentDoc.markers || [];
       setNewTreatmentMarkers(srcMarkers.map((m, i) => ({ ...m, id: Date.now() + i })));
@@ -101,7 +103,7 @@ export default function BehandlungAddPanel({
   );
   const fieldLabel = "block text-xs font-medium text-gray-500 mb-1";
   // The patient hint is rarely used, so it stays folded until asked for (or already filled)
-  const [showHinweis, setShowHinweis] = React.useState(!!(patientHinweis || patientBetrag));
+  const [showHinweis, setShowHinweis] = React.useState(!!(patientHinweis || patientBetrag || patientBetragModus));
 
   return (
     <div className="px-4 sm:px-6 pt-5">
@@ -244,7 +246,7 @@ export default function BehandlungAddPanel({
               <label className="text-xs font-medium text-gray-500">Hinweis f&uuml;r Patient:in</label>
               <InfoTooltip>Dieser Text wird auf die Behandlungsdokumentation gedruckt. Mit Betrag erscheinen zus&auml;tzlich Deine Bankdaten aus den Praxis-Einstellungen, z.B. wenn nur Materialkosten ohne Rechnung bezahlt werden.</InfoTooltip>
             </div>
-            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px] items-start">
+            <div className="grid gap-2">
               <textarea
                 className={inputCls}
                 rows={2}
@@ -253,18 +255,16 @@ export default function BehandlungAddPanel({
                 value={patientHinweis}
                 onChange={(e) => setPatientHinweis(e.target.value)}
               />
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  className={inputCls + " pr-7"}
-                  placeholder="Betrag"
-                  title="Zu zahlender Betrag (optional)"
-                  value={patientBetrag}
-                  onChange={(e) => setPatientBetrag(e.target.value)}
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">&euro;</span>
-              </div>
+              <PatientBetragField
+                td={{ markers: newTreatmentMarkers, praeparate, patientBetrag, patientBetragModus }}
+                savedPraeparate={practice.praeparate}
+                inputCls={inputCls}
+                onChange={(patch) => {
+                  if (patch.patientBetrag !== undefined) setPatientBetrag(patch.patientBetrag);
+                  if (patch.patientBetragModus !== undefined) setPatientBetragModus(patch.patientBetragModus);
+                  if (patch.praeparate) setNewTreatmentPraeparate(patch.praeparate);
+                }}
+              />
             </div>
           </div>
         )}
@@ -278,6 +278,7 @@ export default function BehandlungAddPanel({
             notes: newTreatmentNotes.trim() || "",
             patientHinweis: patientHinweis.trim() || "",
             patientBetrag: patientBetrag.trim() || "",
+            patientBetragModus,
             facePhoto: newTreatmentFacePhoto || "",
           };
           const treatmentData = withPraeparate(base, praeparate);
@@ -310,6 +311,7 @@ export default function BehandlungAddPanel({
           setNewTreatmentNotes("");
           setPatientHinweis("");
           setPatientBetrag("");
+          setPatientBetragModus("");
           setShowHinweis(false);
           if (setNewTreatmentBehId) setNewTreatmentBehId(null);
           setEditingTreatmentInv(null);
