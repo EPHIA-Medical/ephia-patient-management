@@ -1244,7 +1244,8 @@ export default function EphiaInvoice() {
   const mwst = noMwst ? 0 : Math.round(zwischensumme * 0.19 * 100) / 100;
   const gesamt = Math.round((zwischensumme + mwst) * 100) / 100;
   const effectiveMaxSteigerung = computedS != null ? Math.max(computedS.s1, computedS.s5, computedS.s267) : 3.5;
-  const hasAbove23 = computedS != null && (computedS.s1 > 2.3 || computedS.s5 > 2.3 || computedS.s267 > 2.3);
+  // Without a Wunschbetrag the default rates apply, and GOÄ 267 defaults to 3,5-fach
+  const hasAbove23 = computedS != null ? (computedS.s1 > 2.3 || computedS.s5 > 2.3 || computedS.s267 > 2.3) : maxSteigerung(liveItems) > 2.3;
   const needsBegruendung = hasAbove23 && effectiveMaxSteigerung <= 3.5;
 
   // § 2 Abs. 2 GOÄ: above 3,5-fach only with an HV signed before the treatment

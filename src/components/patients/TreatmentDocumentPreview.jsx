@@ -71,6 +71,8 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
   const betrag = showPatientHinweis ? patientBetragStr({ ...td, einheit: td.einheit || einh }) : "";
   const rechenweg = betrag ? patientBetragRechenweg({ ...td, einheit: td.einheit || einh }) : "";
   const nachsorge = nachsorgeLabels(td);
+  // Dilution and expiry month of a Präparat, as far as documented
+  const praepDetails = (p) => [p?.rekonstitution, /^\d{4}-\d{2}$/.test(p?.verfall || "") ? `Verfall ${p.verfall.slice(5)}/${p.verfall.slice(0, 4)}` : ""].filter(Boolean).map((t) => ` · ${t}`).join("");
   const hasBank = !!(practice.iban || practice.bankName || practice.paypal);
   const patName = [pat.vorname, pat.nachname].filter(Boolean).join(" ") || pat.name || "";
 
@@ -176,7 +178,7 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
           {praepTotals.map((t) => (
             <div key={t.idx} style={{ fontSize: "11px", color: "#333", display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
               <span style={{ display: "inline-block", minWidth: 14, height: 14, lineHeight: "14px", textAlign: "center", borderRadius: 3, background: "#1f2937", color: "#fff", fontSize: "9px", fontWeight: 700 }}>{t.letter}</span>
-              <span>{t.name || "Präparat"}{praepMengeStr(t) ? ` — ${praepMengeStr(t)}` : ""}{t.count > 0 ? ` (${t.count} ${t.count === 1 ? "Punkt" : "Punkte"})` : ""}{t.charge ? ` · Charge ${t.charge}` : ""}</span>
+              <span>{t.name || "Präparat"}{praepMengeStr(t) ? ` — ${praepMengeStr(t)}` : ""}{t.count > 0 ? ` (${t.count} ${t.count === 1 ? "Punkt" : "Punkte"})` : ""}{t.charge ? ` · Charge ${t.charge}` : ""}{praepDetails(t)}</span>
             </div>
           ))}
           {totalUnits > 0 && sameEinh && <div style={{ fontSize: "11px", color: "#666", marginTop: "4px" }}>Gesamt: {totalStr} {einh}</div>}
@@ -185,7 +187,7 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
         <div style={{ marginBottom: "16px" }}>
           <div style={S.sectionTitle}>Präparat</div>
           <div style={{ fontSize: "11px", color: "#333" }}>
-            {praep}{totalUnits > 0 ? ` — ${totalStr} ${einh} gesamt` : td.amount ? ` — ${td.amount} ${einh} gesamt` : ""}{(td.charge || praeparate[0]?.charge) ? ` · Charge ${td.charge || praeparate[0].charge}` : ""}
+            {praep}{totalUnits > 0 ? ` — ${totalStr} ${einh} gesamt` : td.amount ? ` — ${td.amount} ${einh} gesamt` : ""}{(td.charge || praeparate[0]?.charge) ? ` · Charge ${td.charge || praeparate[0].charge}` : ""}{praepDetails(praeparate[0])}
           </div>
         </div>
       )}
