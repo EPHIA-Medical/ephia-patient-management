@@ -14,7 +14,7 @@ import { VectorSummary, VectorLegend } from "../treatment/vectors";
 import TreatmentMap from "../treatment/TreatmentMap";
 import { ChartFigure } from "../treatment/ChartFigure";
 import { CHARTS, markerView, usedViews } from "../treatment/charts";
-import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvProblemText } from "../../utils/hvRules";
+import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvAgreesRates, BEGRUENDUNG_THRESHOLD, hvProblemText } from "../../utils/hvRules";
 import { isGuide, treatmentPoints } from "../../utils/markers";
 import TreatmentPhotos from "./TreatmentPhotos";
 import DocHistory from "./DocHistory";
@@ -868,9 +868,8 @@ export default function BehandlungDetailPanel({
           const materialkosten = Math.round((qMl * qPreisProMl + sachkosten.reduce((s, sk) => s + parseDE(sk.betragStr), 0)) * 100) / 100;
           const netto = lineItems.reduce((s, it) => s + it.betrag, 0);
           const verdienst = netto > 0 ? Math.round((netto - materialkosten) * 100) / 100 : 0;
-          // § 12 Abs. 3 GOÄ: between 2,3- and 3,5-fach the doctor writes a Begründung (above 3,5 an HV applies)
+          // § 12 Abs. 3 GOÄ: between 2,3- and 3,5-fach the doctor writes a Begründung (below, with the HV check)
           const itemMax = Math.max(0, ...lineItems.filter((it) => it.steigerung != null).map((it) => it.steigerung));
-          const needsBegruendung = itemMax > 2.3 && itemMax <= 3.5;
           // § 2 Abs. 2 GOÄ: above 3,5-fach only with an HV signed before the treatment.
           // The Schnellrechnung cannot create one, so it stops at 3,5-fach.
           const aboveHv = itemMax > HV_THRESHOLD;
@@ -882,6 +881,9 @@ export default function BehandlungDetailPanel({
           // A signed HV of this Termin covers rates above 3,5-fach up to the agreed ones
           const hvCheck = aboveHv && hvForCheck ? checkHvForInvoice(hvForCheck, td.behandlungsDatum, lineItems) : null;
           const hvCovers = !!hvCheck?.ok;
+          // Voluntary where a signed HV of this Termin already covers the rates
+          const hvAgrees = itemMax > BEGRUENDUNG_THRESHOLD && hvAgreesRates(hvForCheck, td.behandlungsDatum, lineItems);
+          const needsBegruendung = itemMax > BEGRUENDUNG_THRESHOLD && !hvAgrees && (!aboveHv || hvCovers);
           // Einkaufspreis differs from the Praxis settings (§ 10 GOÄ)
           const storedMain = storedPreisStr(mainT.name || praep, qEinh);
           const preisAbweichung = storedMain && qPreisProMl > 0 && Math.abs(parseDE(storedMain) - qPreisProMl) > 0.005;
@@ -1026,9 +1028,10 @@ export default function BehandlungDetailPanel({
                     </div>
                   </div>
 
-                  {needsBegruendung && (
+                  {(needsBegruendung || (itemMax > BEGRUENDUNG_THRESHOLD && hvOk)) && (
                     <div className="mt-3">
-                      <label className="block text-xs font-medium text-gray-500 mb-0.5">Begründung gemäß § 12 Abs. 3 GOÄ *</label>
+                      <label className="block text-xs font-medium text-gray-500 mb-0.5">Begründung gemäß § 12 Abs. 3 GOÄ {needsBegruendung ? "*" : "(freiwillig)"}</label>
+                      {!needsBegruendung && <p className="text-xs text-gray-500 mb-1">Mit Honorarvereinbarung nicht erforderlich. Sie kann Deiner Patient:in bei der Erstattung helfen.</p>}
                       <textarea
                         className={inputCls + " w-full resize-none text-xs"}
                         rows={3}
@@ -1064,9 +1067,9 @@ export default function BehandlungDetailPanel({
                           lineItems,
                           gesamt,
                           // Never creates an HV (§ 2 Abs. 2 GOÄ); links the signed HV of this Termin when it covers the rates
-                          hasHV: aboveHv && hvCovers,
-                          fromHvId: aboveHv && hvCovers ? (hvForCheck.id || null) : null,
-                          begruendung: needsBegruendung ? quickInvoiceBegruendung.trim() : "",
+                          hasHV: (aboveHv && hvCovers) || hvAgrees,
+                          fromHvId: (aboveHv && hvCovers) || hvAgrees ? (hvForCheck.id || null) : null,
+                          begruendung: itemMax > BEGRUENDUNG_THRESHOLD ? quickInvoiceBegruendung.trim() : "",
                           hvVerzicht: aboveHv && !hvCovers && quickInvoiceHvVerzicht,
                           hvExternSignedOn: aboveHv && !hvCovers && quickInvoiceHvVerzicht ? quickInvoiceHvExternDatum : "",
                           praeparat: praep,

@@ -70,7 +70,7 @@ import InvoiceListView from "./components/invoices/InvoiceListView";
 import NotFoundPage from "./components/ui/NotFoundPage";
 import Select from "./components/ui/Select";
 import Modal from "./components/ui/Modal";
-import { HV_THRESHOLD, HV_LAYOUT, hvLayoutOf, hvDocLabel, isKostenvoranschlag, maxSteigerung, checkHvForInvoice, hvProblemText, maxGesamtWithin, hvSignedDate, HV_WAIVER_TEXT, HV_WAIVER_VERSION } from "./utils/hvRules";
+import { HV_THRESHOLD, HV_LAYOUT, hvLayoutOf, hvDocLabel, isKostenvoranschlag, maxSteigerung, checkHvForInvoice, hvAgreesRates, hvProblemText, maxGesamtWithin, hvSignedDate, HV_WAIVER_TEXT, HV_WAIVER_VERSION } from "./utils/hvRules";
 import { recordHvWaiver } from "./lib/supabase/hvWaivers";
 
 // Rechnung/HV form: a page of its own, or the shared modal on the patient page
@@ -113,6 +113,7 @@ export default function EphiaInvoice() {
   // Auftragsverarbeitungsvertrag: null = not accepted for AVV_VERSION, object = the acceptance row.
   const [avvAcceptance, setAvvAcceptance] = useState(null);
   const [avvChecked, setAvvChecked] = useState(false);
+  const [avvIsUpdate, setAvvIsUpdate] = useState(false);
   const [avvSaving, setAvvSaving] = useState(false);
   const [avvError, setAvvError] = useState("");
   // AGB acceptance (migration 0007); accepted together with the AVV on the same screen
@@ -578,11 +579,13 @@ export default function EphiaInvoice() {
     try {
       // AVV acceptance for the current version (blocks the app until accepted)
       try {
-        const avvRes = await fetch(`${SUPABASE_URL}/rest/v1/avv_acceptances?user_id=eq.${pgv(userId)}&version=eq.${encodeURIComponent(AVV_VERSION)}&select=version,document_sha256,accepted_at`, {
+        const avvRes = await fetch(`${SUPABASE_URL}/rest/v1/avv_acceptances?user_id=eq.${pgv(userId)}&select=version,document_sha256,accepted_at`, {
           headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` },
         });
         const rows = avvRes.ok ? await avvRes.json() : [];
-        setAvvAcceptance(rows.length > 0 ? rows[0] : null);
+        // A new version asks everyone again; who accepted an older one also sees what changed
+        setAvvAcceptance(rows.find((r) => r.version === AVV_VERSION) || null);
+        setAvvIsUpdate(rows.some((r) => r.version !== AVV_VERSION));
         setAvvChecked(avvRes.ok);
       } catch (e) {
         console.error("[AVV] Failed to load acceptance:", e);
@@ -1199,6 +1202,7 @@ export default function EphiaInvoice() {
     setSelectedPatient(null);
     setAvvAcceptance(null);
     setAvvChecked(false);
+    setAvvIsUpdate(false);
     setAgbAcceptance(null);
     setAgbChecked(false);
     setAuthPage("login");
@@ -1267,7 +1271,6 @@ export default function EphiaInvoice() {
   const effectiveMaxSteigerung = computedS != null ? Math.max(computedS.s1, computedS.s5, computedS.s267) : 3.5;
   // Without a Wunschbetrag the default rates apply, and GOÄ 267 defaults to 3,5-fach
   const hasAbove23 = computedS != null ? (computedS.s1 > 2.3 || computedS.s5 > 2.3 || computedS.s267 > 2.3) : maxSteigerung(liveItems) > 2.3;
-  const needsBegruendung = hasAbove23 && effectiveMaxSteigerung <= 3.5;
 
   // § 2 Abs. 2 GOÄ: above 3,5-fach only with an HV signed before the treatment
   const formBehId = pendingDocBehIdRef.current || (amendingId ? invoices.find((i) => i.id === amendingId)?._behandlungId : null) || null;
@@ -1285,6 +1288,11 @@ export default function EphiaInvoice() {
   // The doctor may knowingly bill without an HV in the app (e.g. invoices only); confirmed and recorded
   const hvWaiverUsed = hvMissing && hvVerzicht;
   const hvBlocked = hvMissing && !hvVerzicht;
+  // Above 2,3-fach: required without an HV, voluntary for rates agreed in a valid HV. Above 3,5-fach
+  // without an HV in the app the doctor confirms one exists (waiver) or saving is blocked anyway.
+  const formLinkedHv = fromHvId ? invoices.find((i) => i.id === fromHvId) : null;
+  const begruendungVoluntary = hasAbove23 && (hvAgreesRates(formLinkedHv, formTreatmentDate, liveItems) || (effectiveMaxSteigerung > HV_THRESHOLD && (hvMissing || legacyEmbeddedHv)));
+  const needsBegruendung = hasAbove23 && !begruendungVoluntary;
   const maxGesamtWithoutHv = hvMissing
     ? maxGesamtWithin((g) => buildLineItems(praeparat || "Präparat", ml, preisProMl, selectedZuschlaege, sachkosten,
         calcWeightedForGesamt(g, ml, preisProMl, selectedZuschlaege, sachkosten, noMwst, useBeratungLang, ganzeAmpulle, ampullenpreis, isBeratungOnly, lineOpts),
@@ -1588,7 +1596,7 @@ export default function EphiaInvoice() {
       wunschGesamtStr,
       targetGesamt: wunschGesamt > 0 ? wunschGesamt : undefined,
       useBeratungLang,
-      begruendung: needsBegruendung ? begruendung.trim() : "",
+      begruendung: hasAbove23 && !hvOnlyMode ? begruendung.trim() : "",
       selectedZuschlaege: [...selectedZuschlaege],
       sachkosten: hvOnlyMode ? [] : sachkosten.map((sk) => ({ ...sk })),
       treatmentDoc: (!isBeratungOnly && treatmentMarkers.length > 0) ? { markers: serializeMarkers(treatmentMarkers), behandlungsDatum: hvOnlyMode ? invoiceMeta.datum : formTreatmentDate, praeparat, einheit: docEinheit, charge: charge.trim(), facePhoto: treatmentFacePhoto || "" } : null,
@@ -3032,6 +3040,7 @@ export default function EphiaInvoice() {
         email={user?.email || ""}
         needAgb={needAgb}
         needAvv={needAvv}
+        avvIsUpdate={avvIsUpdate}
         onAccept={handleAcceptLegal}
         onLogout={handleSignOut}
         isLoading={avvSaving}
@@ -4053,9 +4062,10 @@ export default function EphiaInvoice() {
                       Über 2,3-fach: Die Rechnung braucht eine auf diese Behandlung bezogene Begründung (§ 12 Abs. 3 GOÄ). Sie wird auf der Rechnung gedruckt.
                     </div>
                   )}
-                  {needsBegruendung && (
+                  {(needsBegruendung || (begruendungVoluntary && !hvBlocked)) && (
                     <div className="mt-2">
-                      <label className="text-xs text-gray-500 mb-1 block">Begründung gemäß § 12 Abs. 3 GOÄ *</label>
+                      <label className="text-xs text-gray-500 mb-1 block">Begründung gemäß § 12 Abs. 3 GOÄ {needsBegruendung ? "*" : "(freiwillig)"}</label>
+                      {!needsBegruendung && <p className="text-xs text-gray-500 mb-1">Mit Honorarvereinbarung nicht erforderlich. Sie kann Deiner Patient:in bei der Erstattung helfen.</p>}
                       <textarea
                         id="field-begruendung"
                         className={`w-full border rounded px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 resize-none ${validationErrors.begruendung ? "border-red-400 bg-red-50 focus:ring-red-400" : "border-[#DFE3EB] focus:ring-blue-400"}`}
@@ -4117,7 +4127,7 @@ export default function EphiaInvoice() {
                     patient={patient}
                     invoiceMeta={{ ...invoiceMeta, behandlungsdatum: formTreatmentDate, diagnose: indicationType === "medical" ? diagnose : "" }}
                     lineItems={liveItems}
-                    begruendung={needsBegruendung ? begruendung.trim() : ""}
+                    begruendung={hasAbove23 && !hvOnlyMode ? begruendung.trim() : ""}
                     targetGesamt={wunschGesamt > 0 ? wunschGesamt : undefined}
                     voucherRedemption={liveVoucherRedemption}
                     paymentStatus={markAsPaid ? "bezahlt" : "ausstehend"}
@@ -4174,7 +4184,7 @@ export default function EphiaInvoice() {
                     patient={patient}
                     invoiceMeta={{ ...invoiceMeta, behandlungsdatum: formTreatmentDate, diagnose: indicationType === "medical" ? diagnose : "" }}
                     lineItems={liveItems}
-                    begruendung={needsBegruendung ? begruendung.trim() : ""}
+                    begruendung={hasAbove23 && !hvOnlyMode ? begruendung.trim() : ""}
                     targetGesamt={wunschGesamt > 0 ? wunschGesamt : undefined}
                     voucherRedemption={liveVoucherRedemption}
                     paymentStatus={markAsPaid ? "bezahlt" : "ausstehend"}

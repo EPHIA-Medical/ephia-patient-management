@@ -124,4 +124,5 @@ This is broader than the original grants on some tables (e.g. `document_shares`,
 - "Daten in Deutschland" describes where the database is stored. Supabase, Inc. stays the
   processor, and protected links and mails pass through Railway and Resend. Check their regions
   before using the sentence in marketing.
-- Railway and Resend are in use but missing from Anhang 2 of the AVV.
+- AVV 1.1 names Railway and Resend (Anhang 2, Ziffer 7.3). Resend stores mail content in the
+  USA whatever sending region is chosen, so "Daten in Deutschland" will never cover the mails.

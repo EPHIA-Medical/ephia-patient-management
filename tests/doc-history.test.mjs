@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 const { withHistory, photoIdsOf } = await import("../src/utils/docHistory.js");
 const { withPraeparate } = await import("../src/utils/praeparate.js");
-const { checkHvForInvoice, hvLayoutOf, hvDocLabel } = await import("../src/utils/hvRules.js");
+const { checkHvForInvoice, hvAgreesRates, hvLayoutOf, hvDocLabel } = await import("../src/utils/hvRules.js");
 
 const doc = (td, extra) => ({ id: "d1", treatmentDoc: td, ...extra });
 
@@ -60,4 +60,15 @@ test("a Kostenvoranschlag never counts as Honorarvereinbarung, old HVs keep thei
   assert.equal(hvLayoutOf(signed), 1);
   assert.equal(hvLayoutOf({ ...signed, _hvLayout: 2 }), 2);
   assert.equal(hvDocLabel({ _hvOnly: true, _kvOnly: true }), "Kostenvoranschlag");
+});
+
+test("a Begründung is voluntary only for rates a signed HV agrees", () => {
+  const hv = { _hvOnly: true, lineItems: [{ goaCode: "267", steigerung: 5 }, { goaCode: "5", steigerung: 2.3 }], _signatures: { patient: "x", doctor: "x" }, invoiceMeta: { datum: "2026-01-01" } };
+  const at = "2026-01-02";
+  assert.equal(hvAgreesRates(hv, at, [{ goaCode: "267", steigerung: 3.2 }]), true);
+  assert.equal(hvAgreesRates(hv, at, [{ goaCode: "267", steigerung: 5 }]), true);
+  assert.equal(hvAgreesRates(hv, at, [{ goaCode: "267", steigerung: 5 }, { goaCode: "5", steigerung: 3 }]), false);
+  assert.equal(hvAgreesRates(hv, "2025-12-31", [{ goaCode: "267", steigerung: 3.2 }]), false);
+  assert.equal(hvAgreesRates({ ...hv, _signatures: {} }, at, [{ goaCode: "267", steigerung: 3.2 }]), false);
+  assert.equal(hvAgreesRates(null, at, [{ goaCode: "267", steigerung: 3.2 }]), false);
 });

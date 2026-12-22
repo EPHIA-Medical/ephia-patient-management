@@ -55,6 +55,15 @@ export function checkHvForInvoice(hv, treatmentDate, invoiceItems) {
   return { ok: true, signedOn };
 }
 
+// § 12 Abs. 3 GOÄ: above 2,3-fach the Rechnung needs a Begründung. Rates agreed in a valid HV
+// only need one if the patient asks for it, so there it is voluntary.
+export const BEGRUENDUNG_THRESHOLD = 2.3;
+export function hvAgreesRates(hv, treatmentDate, invoiceItems) {
+  if (!checkHvForInvoice(hv, treatmentDate, invoiceItems).ok) return false;
+  return (invoiceItems || []).every((it) => !(it.steigerung > BEGRUENDUNG_THRESHOLD)
+    || (hv.lineItems || []).some((a) => a.goaCode === it.goaCode && a.steigerung != null && it.steigerung <= a.steigerung + 0.005));
+}
+
 export function hvProblemText(check, treatmentDate) {
   const fmt = (d) => (d ? d.split("-").reverse().join(".") : "");
   switch (check.reason) {

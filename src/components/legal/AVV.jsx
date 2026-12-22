@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { AVV_VERSION, AVV_DATE, AVV_PROVIDER, AVV_SECTIONS } from "./avvText";
+import { AVV_VERSION, AVV_DATE, AVV_PROVIDER, AVV_SECTIONS, AVV_CHANGES } from "./avvText";
 import { fmtDate } from "../../utils/helpers";
 import { AGB_VERSION, AGB_DATE } from "./agbText";
 import { AGBBody } from "./AGB";
@@ -71,7 +71,7 @@ export default function AVVPage({ onBack, practice, acceptance }) {
 
 // Blocking screen shown after login until the current AGB and AVV versions are
 // accepted. Only what is still missing is shown; each needs its own checkbox.
-export function AVVAcceptScreen({ practice, email, onAccept, onLogout, isLoading, error, onboarding, needAgb = false, needAvv = true }) {
+export function AVVAcceptScreen({ practice, email, onAccept, onLogout, isLoading, error, onboarding, needAgb = false, needAvv = true, avvIsUpdate = false }) {
   const [agbOk, setAgbOk] = useState(false);
   const [avvOk, setAvvOk] = useState(false);
   const party = practiceLine(practice);
@@ -107,6 +107,13 @@ export function AVVAcceptScreen({ practice, email, onAccept, onLogout, isLoading
             <h2 className="text-base font-bold text-gray-800 mb-1">Allgemeine Geschäftsbedingungen</h2>
             <p className="text-xs text-gray-400 mb-2">Version {AGB_VERSION} · Stand: {AGB_DATE}</p>
             <AGBBody />
+          </div>
+        )}
+
+        {needAvv && avvIsUpdate && (
+          <div className="bg-amber-50 rounded-lg border border-amber-200 p-5 sm:p-6 mb-4 text-sm text-amber-900 leading-relaxed">
+            <p className="font-semibold mb-1">Was sich mit Version {AVV_VERSION} ändert</p>
+            <ul className="list-disc pl-5 space-y-1">{AVV_CHANGES.map((c) => <li key={c}>{c}</li>)}</ul>
           </div>
         )}
 

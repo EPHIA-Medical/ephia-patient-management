@@ -13,3 +13,10 @@ test("AVV text is complete and its hash is stable", async () => {
   assert.equal(h1, h2);
   assert.equal(h1.length, 64);
 });
+
+test("the published hash of the current version is in a migration", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../supabase/migrations/", import.meta.url);
+  const sql = readdirSync(dir).map((f) => readFileSync(new URL(f, dir), "utf8")).join("\n");
+  assert.ok(sql.includes(`('${AVV_VERSION}', '${await avvDocumentHash()}')`), "text changed without a new version and migration");
+});

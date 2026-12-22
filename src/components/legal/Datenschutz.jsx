@@ -12,7 +12,7 @@ export default function DatenschutzPage({ onBack }) {
           </button>
         )}
         <h1 className="text-xl font-bold text-gray-800 mb-1">Datenschutzerklärung</h1>
-        <p className="text-xs text-gray-400 mb-6">EPHIA Medical GmbH · Stand: November 2026</p>
+        <p className="text-xs text-gray-400 mb-6">EPHIA Medical GmbH · Stand: Dezember 2026</p>
 
         <div className="prose prose-sm max-w-none text-gray-700 text-sm leading-relaxed space-y-5">
           <section>
@@ -31,7 +31,7 @@ export default function DatenschutzPage({ onBack }) {
             <p><strong>Kontodaten:</strong> Deine E-Mail-Adresse und ein Passwort-Hash zur Authentifizierung.</p>
             <p><strong>Praxisdaten:</strong> Praxisname, Anschrift, Steuernummer, Bankverbindung und weitere geschäftliche Angaben. Diese Daten werden unverschlüsselt gespeichert, um die Geschäftsabwicklung zu ermöglichen.</p>
             <p><strong>Rechnungsdaten:</strong> Rechnungsnummern, Leistungspositionen (GOÄ-Ziffern), Beträge und Datumsangaben. Diese Daten werden unverschlüsselt gespeichert.</p>
-            <p><strong>Patient:innendaten:</strong> Name, Adresse, Geburtsdatum und E-Mail-Adresse Deiner Patient:innen. Diese Daten werden in Deinem Browser verschlüsselt, bevor sie an den Server übertragen werden, und dort ausschließlich verschlüsselt gespeichert (siehe Abschnitt 5). Im laufenden Betrieb hat EPHIA keinen Zugriff auf diese Daten im Klartext.</p>
+            <p><strong>Patient:innendaten:</strong> Name, Adresse, Geburtsdatum und E-Mail-Adresse Deiner Patient:innen. Diese Daten werden in Deinem Browser verschlüsselt, bevor sie an den Server übertragen werden, und dort ausschließlich verschlüsselt gespeichert (siehe Abschnitt 5). Im laufenden Betrieb hat EPHIA keinen Zugriff auf diese Daten im Klartext. Eine Ausnahme sind die Angaben für E-Mails, mit denen Du Unterlagen sendest (siehe Abschnitt 6).</p>
             <p><strong>Technische Daten:</strong> Bei der Nutzung der App werden automatisch technische Informationen wie IP-Adresse, Browsertyp und Zugriffszeiten erfasst. Diese Daten werden ausschließlich zur Sicherstellung des Betriebs und zur Fehlerbehebung verwendet.</p>
             <p><strong>Nutzungsdaten:</strong> Wenn Du angemeldet bist, speichern wir, welche Funktionen der App Du verwendest, zum Beispiel das Anlegen einer Behandlungsdokumentation oder das Teilen eines PDFs. Gespeichert werden die Art der Aktion, der Zeitpunkt, Dein Konto und technische Merkmale wie der Dokumenttyp. Patient:innendaten oder Inhalte Deiner Dokumente sind darin nicht enthalten. Wir nutzen diese Daten ausschließlich intern, um die App zu verbessern und Fehler zu erkennen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse liegt in der Weiterentwicklung und Qualitätssicherung der App. Du kannst dieser Verarbeitung jederzeit widersprechen (Art. 21 DSGVO), eine kurze Nachricht an uns genügt. Die Nutzungsdaten werden nach 24 Monaten gelöscht, spätestens mit der Löschung Deines Kontos.</p>
           </section>
@@ -53,8 +53,9 @@ export default function DatenschutzPage({ onBack }) {
           <section>
             <h2 className="text-sm font-semibold text-gray-800 mt-6 mb-2">6. Hosting und Datenverarbeitung</h2>
             <p><strong>Hosting:</strong> Die App wird über GitHub Pages (GitHub, Inc.) als statische Webanwendung bereitgestellt. Es werden dabei keine personenbezogenen Daten serverseitig durch GitHub verarbeitet.</p>
-            <p><strong>Datenbank:</strong> Sämtliche Daten werden auf Servern innerhalb der Europäischen Union gespeichert. Als Datenbankdienstleister wird Supabase mit EU-Serverstandort eingesetzt. Patient:innendaten werden zusätzlich durch Verschlüsselung geschützt (siehe Abschnitt 5).</p>
+            <p><strong>Datenbank:</strong> Die Datenbank liegt auf Servern innerhalb der Europäischen Union (Irland). Als Datenbankdienstleister wird Supabase mit EU-Serverstandort eingesetzt. Patient:innendaten werden zusätzlich durch Verschlüsselung geschützt (siehe Abschnitt 5).</p>
             <p><strong>Authentifizierung:</strong> Die Authentifizierung erfolgt über Supabase Auth. Dabei werden E-Mail-Adresse und Passwort-Hash verarbeitet.</p>
+            <p><strong>E-Mails und geschützte Links:</strong> Anmelde- und Passwort-E-Mails sowie E-Mails, mit denen Du Unterlagen an Patient:innen sendest, laufen über einen Server bei Railway Corporation (USA) und werden über Resend (Plus Five Five, Inc., USA) versendet. Verarbeitet werden dabei E-Mail-Adresse, Name und Inhalt der E-Mail; Resend speichert E-Mails und Versandprotokolle in den USA. Unterlagen für Patient:innen werden nur verschlüsselt übertragen und sind nicht Teil der E-Mail. Grundlage der Übermittlung sind EU-Standardvertragsklauseln und das EU-US Data Privacy Framework.</p>
           </section>
 
           <section>
