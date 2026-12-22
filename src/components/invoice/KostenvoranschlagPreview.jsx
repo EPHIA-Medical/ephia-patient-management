@@ -13,7 +13,7 @@ const praeparatText = (it) => {
   return `${String(it.quantity ?? "").replace(".", ",")} ${it.einheit || "ml"} ${name} (Präparat, ${fmt(it.unitPrice || 0)} €/${it.einheit || "ml"})`;
 };
 
-export default function KostenvoranschlagPreview({ practice, patient: rawPatient, invoiceMeta, lineItems, withHv = false }) {
+export default function KostenvoranschlagPreview({ practice, patient: rawPatient, invoiceMeta, lineItems }) {
   const patient = rawPatient || {};
   const items = lineItems || [];
   const hasPraeparat = items.some((it) => it.isPraeparat);
@@ -90,7 +90,6 @@ export default function KostenvoranschlagPreview({ practice, patient: rawPatient
           Dieser Kostenvoranschlag nennt die voraussichtlichen Kosten der geplanten Behandlung.
           {hasPraeparat ? " Die Kosten für das Präparat können je nach Behandlungsverlauf davon abweichen." : ""} Maßgeblich ist die Rechnung nach der Behandlung.
         </div>
-        {withHv && <div>Über die ärztlichen Leistungen wird vor der Behandlung eine gesonderte Honorarvereinbarung geschlossen.</div>}
       </div>
     </div>
   );

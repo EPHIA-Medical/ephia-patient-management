@@ -1577,7 +1577,6 @@ export default function EphiaInvoice() {
       hasHV,
       _hvOnly: hvOnlyMode || undefined,
       _hvLayout: hvOnlyMode ? HV_LAYOUT : undefined,
-      _kvOnly: (hvOnlyMode && maxSteigerung(items) <= HV_THRESHOLD) || undefined,
       beratungOnly: isBeratungOnly || undefined,
       praeparat: isBeratungOnly ? "" : praeparat,
       einheit: isFiller ? "ml" : einheit,
@@ -1968,7 +1967,7 @@ export default function EphiaInvoice() {
     setIndicationType(inv.indicationType || (inv.invoiceMeta?.diagnose ? "medical" : "aesthetic"));
     setDiagnose(inv.invoiceMeta?.diagnose || "");
     setShowIndicationModal(false);
-    setHvOnlyMode(fromTab === "honorar" || fromTab === "kosten" ? true : !!inv._hvOnly);
+    setHvOnlyMode(fromTab === "honorar" ? true : !!inv._hvOnly);
     setBeratungOnly(!!inv.beratungOnly);
     setFromHvId(inv._fromHvId || null);
     setHvVerzicht(!!inv.hvVerzicht);
@@ -1982,7 +1981,7 @@ export default function EphiaInvoice() {
     if (docModalOpen && isPatientDetail && window.innerWidth >= 1024) {
       setDocModalOpen(false);
       setCreateSource("patientDetail");
-      setPatientCreateModal(fromTab === "honorar" || fromTab === "kosten" || inv._hvOnly ? "hv" : "rechnung");
+      setPatientCreateModal(fromTab === "honorar" || inv._hvOnly ? "hv" : "rechnung");
       return;
     }
     setPatientCreateModal(null);
@@ -4009,10 +4008,10 @@ export default function EphiaInvoice() {
                 wunschGesamt > 0 && (
                   effectiveMaxSteigerung > 3.5
                     ? <div className="mt-2 px-3 py-2 bg-green-50 border border-green-200 rounded text-xs text-green-700">
-                        Steigerungssatz über 3,5-fach: Honorarvereinbarung ist erforderlich. Präparat und Gesamtkosten stehen auf dem Kostenvoranschlag, der dazu erstellt wird.
+                        Steigerungssatz über 3,5-fach: Honorarvereinbarung ist erforderlich. Präparat und Sachkosten dürfen darin nicht stehen. Nenne Deiner Patient:in den Gesamtpreis vor der Behandlung schriftlich, eine kurze Nachricht genügt.
                       </div>
                     : <div className="mt-2 px-3 py-2 bg-gray-50 border border-[#DFE3EB] rounded text-xs text-gray-500">
-                        Alle Sätze liegen bei höchstens 3,5-fach. Du brauchst keine Honorarvereinbarung, erstellt wird nur ein Kostenvoranschlag.
+                        Alle Sätze liegen bei höchstens 3,5-fach. Du brauchst keine Honorarvereinbarung.
                       </div>
                 )
               ) : (
@@ -4101,7 +4100,7 @@ export default function EphiaInvoice() {
                   disabled={isSaving}
                 >
                   {isSaving && <Spinner className="h-4 w-4 text-white" />}
-                  {isSaving ? "Wird gespeichert…" : (hvOnlyMode ? (amendingId ? "Änderung speichern" : "Dokument erstellen") : (amendingId ? "Änderung speichern" : (effectiveMaxSteigerung > 3.5 && !fromHvId) ? "Dokumente erstellen" : "Rechnung erstellen"))}
+                  {isSaving ? "Wird gespeichert…" : (hvOnlyMode ? (amendingId ? "Änderung speichern" : "Honorarvereinbarung erstellen") : (amendingId ? "Änderung speichern" : (effectiveMaxSteigerung > 3.5 && !fromHvId) ? "Dokumente erstellen" : "Rechnung erstellen"))}
                 </button>
               </div>
             </div>
@@ -4110,16 +4109,11 @@ export default function EphiaInvoice() {
           <div className="flex-1 min-w-0 sticky top-4 self-start hidden lg:block">
             <div className="rounded-lg border border-[#DFE3EB] overflow-hidden">
               <div className="px-4 py-2.5 border-b border-gray-100 bg-gray-50">
-                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{hvOnlyMode ? "Vorschau" : "Vorschau Rechnung"}</p>
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">{hvOnlyMode ? "Vorschau Honorarvereinbarung" : "Vorschau Rechnung"}</p>
               </div>
               <PreviewScaler>
                 {hvOnlyMode ? (
-                  <div className="space-y-4">
-                    {maxSteigerung(liveItems) > HV_THRESHOLD && (
-                      <HonorarvereinbarungPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} isStandalone />
-                    )}
-                    <KostenvoranschlagPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} withHv={maxSteigerung(liveItems) > HV_THRESHOLD} />
-                  </div>
+                  <HonorarvereinbarungPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} isStandalone />
                 ) : (
                   <InvoicePreview
                     practice={practice}
@@ -4171,12 +4165,7 @@ export default function EphiaInvoice() {
             <div className="flex-1 overflow-auto pb-6 px-2" style={{ WebkitOverflowScrolling: "touch" }}>
               <MobileScaledPreview a4Width={794} className="w-full">
                 {hvOnlyMode ? (
-                  <div className="space-y-4">
-                    {maxSteigerung(liveItems) > HV_THRESHOLD && (
-                      <HonorarvereinbarungPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} isStandalone />
-                    )}
-                    <KostenvoranschlagPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} withHv={maxSteigerung(liveItems) > HV_THRESHOLD} />
-                  </div>
+                  <HonorarvereinbarungPreview practice={practice} patient={patient} invoiceMeta={invoiceMeta} lineItems={liveItems} isStandalone />
                 ) : (
                   <InvoicePreview
                     practice={practice}
@@ -5026,10 +5015,10 @@ export default function EphiaInvoice() {
           const viewHvLayout = hvLayoutOf(viewHvDoc);
           const isKvOnly = isKostenvoranschlag(viewingInvoice);
           const viewHasHvTab = viewHasHV && !isKvOnly && !isKostenvoranschlag(linkedHV);
-          // Old HVs already list the Präparat themselves, so they get no Kostenvoranschlag
-          const viewHasKv = isHvOnly && viewHvLayout >= 2;
+          // No longer created; Kostenvoranschläge saved in December 2026 stay viewable
+          const viewHasKv = isKvOnly;
           const viewHasTD = !isHvOnly && !!(viewingInvoice.treatmentDoc && (viewingInvoice.treatmentDoc.markers?.length > 0 || viewingInvoice.treatmentDoc.amount));
-          const hasTabs = isHvOnly ? viewHasHvTab && viewHasKv : !isStandaloneTD && (viewHasHvTab || viewHasTD);
+          const hasTabs = !isHvOnly && !isStandaloneTD && (viewHasHvTab || viewHasTD);
           const previewFacePhoto = viewingInvoice.treatmentDoc?.facePhoto || "";
           const a4Px = 793; // 210mm in px
           // Use practice settings from when document was created (fall back to current for older docs)
@@ -5045,7 +5034,7 @@ export default function EphiaInvoice() {
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4 mx-auto" style={{ maxWidth: "210mm" }}>
               {/* Left: Bearbeiten + tabs */}
               <div className="flex items-center gap-2">
-                {!((previewTab === "honorar" || isHvOnly) && hvIsFullySigned) && (
+                {!isKvOnly && !((previewTab === "honorar" || isHvOnly) && hvIsFullySigned) && (
                   <button className="px-3 py-2 rounded-lg border border-[#DFE3EB] text-sm font-medium text-gray-700 hover:border-gray-300 hover:bg-gray-50 transition" onClick={() => handleAmend(viewingInvoice, previewTab)}>
                     Bearbeiten
                   </button>
@@ -5066,14 +5055,6 @@ export default function EphiaInvoice() {
                       >
                         <svg className="w-4 h-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
                         <span className="hidden sm:inline">Honorarvereinbarung</span>
-                      </button>
-                    )}
-                    {viewHasKv && (
-                      <button
-                        className={`inline-flex items-center px-3 sm:px-4 py-2 text-xs rounded-lg border transition ${previewTab === "kosten" ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 border-[#DFE3EB] hover:bg-gray-50"}`}
-                        onClick={() => setPreviewTab("kosten")}
-                      >
-                        <span>Kosten&shy;voranschlag</span>
                       </button>
                     )}
                     {viewHasTD && (
@@ -5136,7 +5117,7 @@ export default function EphiaInvoice() {
             )}
             {isHvOnly && viewHvLayout < 2 && !hvIsFullySigned && !viewingInvoice._signatures?.patient && (
               <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 sm:px-4 py-2.5 text-xs text-amber-800 mb-3 mx-auto" style={{ maxWidth: "210mm" }}>
-                Diese Honorarvereinbarung hat noch den alten Aufbau mit Präparatkosten. Wenn sie noch nicht unterschrieben ist, öffne „Bearbeiten“ und speichere sie neu: Dann enthält sie nur die Angaben nach § 2 Abs. 2 GOÄ, und die Präparatkosten stehen auf einem eigenen Kostenvoranschlag.
+                Diese Honorarvereinbarung hat noch den alten Aufbau mit Präparatkosten. Wenn sie noch nicht unterschrieben ist, öffne „Bearbeiten“ und speichere sie neu: Dann enthält sie nur die Angaben nach § 2 Abs. 2 GOÄ.
               </div>
             )}
             {/* Single document render — desktop shows full size, mobile scales it down */}
@@ -5152,7 +5133,7 @@ export default function EphiaInvoice() {
                     facePhoto={previewFacePhoto}
                   />
                 ) : previewTab === "kosten" && viewHasKv ? (
-                  <KostenvoranschlagPreview practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} withHv={!isKvOnly} />
+                  <KostenvoranschlagPreview practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} />
                 ) : previewTab === "honorar" && viewHasHvTab ? (
                   signedHvUpload ? (
                     signedHvUpload.type === "image" ? (
@@ -5190,7 +5171,7 @@ export default function EphiaInvoice() {
                       facePhoto={previewFacePhoto}
                     />
                   ) : previewTab === "kosten" && viewHasKv ? (
-                  <KostenvoranschlagPreview practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} withHv={!isKvOnly} />
+                  <KostenvoranschlagPreview practice={viewPractice} patient={viewingInvoice.patient} invoiceMeta={viewingInvoice.invoiceMeta} lineItems={viewingInvoice.lineItems} />
                 ) : previewTab === "honorar" && viewHasHvTab ? (
                     signedHvUpload ? (
                       signedHvUpload.type === "image" ? (

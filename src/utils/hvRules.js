@@ -8,13 +8,12 @@
 export const HV_THRESHOLD = 3.5;
 
 // Layout of the printed HV. 2 = only what § 2 Abs. 2 GOÄ allows (Nummer, Bezeichnung,
-// Steigerungssatz, Betrag, Erstattungshinweis); Präparat and other costs are on the
-// separate Kostenvoranschlag. HVs without `_hvLayout` keep the old layout, because they
+// Steigerungssatz, Betrag, Erstattungshinweis), so no Präparat or other costs. HVs without `_hvLayout` keep the old layout, because they
 // may already have been signed in that form. Saving the form again moves them to 2.
 export const HV_LAYOUT = 2;
 export const hvLayoutOf = (doc) => (doc && doc._hvLayout) || 1;
 
-// Made in the HV form, but no rate above 3,5-fach: only a Kostenvoranschlag, nothing to sign
+// Kostenvoranschläge are no longer created; the ones already saved stay viewable, never as an HV
 export const isKostenvoranschlag = (doc) => !!(doc && doc._hvOnly && doc._kvOnly);
 export const hvDocLabel = (doc) => (isKostenvoranschlag(doc) ? "Kostenvoranschlag" : "Honorarvereinbarung");
 

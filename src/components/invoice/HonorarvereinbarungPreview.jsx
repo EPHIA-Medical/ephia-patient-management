@@ -7,7 +7,7 @@ import { HV_LAYOUT } from "../../utils/hvRules";
 export default function HonorarvereinbarungPreview({ practice, patient: rawPatient, invoiceMeta, lineItems, isStandalone, signatures, onSignatureClick, onDoctorSign, layout = HV_LAYOUT }) {
   const patient = rawPatient || {};
   // From layout 2 on the document holds nothing beyond § 2 Abs. 2 GOÄ ("Weitere Erklärungen
-  // darf die Vereinbarung nicht enthalten"); see KostenvoranschlagPreview for the other costs.
+  // darf die Vereinbarung nicht enthalten").
   const strict = layout >= 2;
   const goaItems = lineItems.filter((it) => !it.isProduct);
   const praeparatItems = lineItems.filter((it) => it.isPraeparat);
