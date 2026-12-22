@@ -56,7 +56,7 @@ export function checkHvForInvoice(hv, treatmentDate, invoiceItems) {
 }
 
 // § 12 Abs. 3 GOÄ: above 2,3-fach the Rechnung needs a Begründung. Rates agreed in a valid HV
-// only need one if the patient asks for it, so there it is voluntary.
+// only need one if the patient asks for it, so there the app does not ask.
 export const BEGRUENDUNG_THRESHOLD = 2.3;
 export function hvAgreesRates(hv, treatmentDate, invoiceItems) {
   if (!checkHvForInvoice(hv, treatmentDate, invoiceItems).ok) return false;

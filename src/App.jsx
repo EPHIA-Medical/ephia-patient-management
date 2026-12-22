@@ -1288,11 +1288,11 @@ export default function EphiaInvoice() {
   // The doctor may knowingly bill without an HV in the app (e.g. invoices only); confirmed and recorded
   const hvWaiverUsed = hvMissing && hvVerzicht;
   const hvBlocked = hvMissing && !hvVerzicht;
-  // Above 2,3-fach: required without an HV, voluntary for rates agreed in a valid HV. Above 3,5-fach
+  // Above 2,3-fach: required without an HV; not asked for or printed where a valid HV agrees the rates. Above 3,5-fach
   // without an HV in the app the doctor confirms one exists (waiver) or saving is blocked anyway.
   const formLinkedHv = fromHvId ? invoices.find((i) => i.id === fromHvId) : null;
-  const begruendungVoluntary = hasAbove23 && (hvAgreesRates(formLinkedHv, formTreatmentDate, liveItems) || (effectiveMaxSteigerung > HV_THRESHOLD && (hvMissing || legacyEmbeddedHv)));
-  const needsBegruendung = hasAbove23 && !begruendungVoluntary;
+  const begruendungNotNeeded = hasAbove23 && (hvAgreesRates(formLinkedHv, formTreatmentDate, liveItems) || (effectiveMaxSteigerung > HV_THRESHOLD && (hvMissing || legacyEmbeddedHv)));
+  const needsBegruendung = hasAbove23 && !begruendungNotNeeded;
   const maxGesamtWithoutHv = hvMissing
     ? maxGesamtWithin((g) => buildLineItems(praeparat || "Präparat", ml, preisProMl, selectedZuschlaege, sachkosten,
         calcWeightedForGesamt(g, ml, preisProMl, selectedZuschlaege, sachkosten, noMwst, useBeratungLang, ganzeAmpulle, ampullenpreis, isBeratungOnly, lineOpts),
@@ -1596,7 +1596,7 @@ export default function EphiaInvoice() {
       wunschGesamtStr,
       targetGesamt: wunschGesamt > 0 ? wunschGesamt : undefined,
       useBeratungLang,
-      begruendung: hasAbove23 && !hvOnlyMode ? begruendung.trim() : "",
+      begruendung: needsBegruendung ? begruendung.trim() : "",
       selectedZuschlaege: [...selectedZuschlaege],
       sachkosten: hvOnlyMode ? [] : sachkosten.map((sk) => ({ ...sk })),
       treatmentDoc: (!isBeratungOnly && treatmentMarkers.length > 0) ? { markers: serializeMarkers(treatmentMarkers), behandlungsDatum: hvOnlyMode ? invoiceMeta.datum : formTreatmentDate, praeparat, einheit: docEinheit, charge: charge.trim(), facePhoto: treatmentFacePhoto || "" } : null,
@@ -4062,10 +4062,9 @@ export default function EphiaInvoice() {
                       Über 2,3-fach: Die Rechnung braucht eine auf diese Behandlung bezogene Begründung (§ 12 Abs. 3 GOÄ). Sie wird auf der Rechnung gedruckt.
                     </div>
                   )}
-                  {(needsBegruendung || (begruendungVoluntary && !hvBlocked)) && (
+                  {needsBegruendung && (
                     <div className="mt-2">
-                      <label className="text-xs text-gray-500 mb-1 block">Begründung gemäß § 12 Abs. 3 GOÄ {needsBegruendung ? "*" : "(freiwillig)"}</label>
-                      {!needsBegruendung && <p className="text-xs text-gray-500 mb-1">Mit Honorarvereinbarung nicht erforderlich. Sie kann Deiner Patient:in bei der Erstattung helfen.</p>}
+                      <label className="text-xs text-gray-500 mb-1 block">Begründung gemäß § 12 Abs. 3 GOÄ *</label>
                       <textarea
                         id="field-begruendung"
                         className={`w-full border rounded px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 resize-none ${validationErrors.begruendung ? "border-red-400 bg-red-50 focus:ring-red-400" : "border-[#DFE3EB] focus:ring-blue-400"}`}
@@ -4127,7 +4126,7 @@ export default function EphiaInvoice() {
                     patient={patient}
                     invoiceMeta={{ ...invoiceMeta, behandlungsdatum: formTreatmentDate, diagnose: indicationType === "medical" ? diagnose : "" }}
                     lineItems={liveItems}
-                    begruendung={hasAbove23 && !hvOnlyMode ? begruendung.trim() : ""}
+                    begruendung={needsBegruendung ? begruendung.trim() : ""}
                     targetGesamt={wunschGesamt > 0 ? wunschGesamt : undefined}
                     voucherRedemption={liveVoucherRedemption}
                     paymentStatus={markAsPaid ? "bezahlt" : "ausstehend"}
@@ -4184,7 +4183,7 @@ export default function EphiaInvoice() {
                     patient={patient}
                     invoiceMeta={{ ...invoiceMeta, behandlungsdatum: formTreatmentDate, diagnose: indicationType === "medical" ? diagnose : "" }}
                     lineItems={liveItems}
-                    begruendung={hasAbove23 && !hvOnlyMode ? begruendung.trim() : ""}
+                    begruendung={needsBegruendung ? begruendung.trim() : ""}
                     targetGesamt={wunschGesamt > 0 ? wunschGesamt : undefined}
                     voucherRedemption={liveVoucherRedemption}
                     paymentStatus={markAsPaid ? "bezahlt" : "ausstehend"}

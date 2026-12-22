@@ -62,7 +62,7 @@ test("a Kostenvoranschlag never counts as Honorarvereinbarung, old HVs keep thei
   assert.equal(hvDocLabel({ _hvOnly: true, _kvOnly: true }), "Kostenvoranschlag");
 });
 
-test("a Begründung is voluntary only for rates a signed HV agrees", () => {
+test("a Begründung is skipped only for rates a signed HV agrees", () => {
   const hv = { _hvOnly: true, lineItems: [{ goaCode: "267", steigerung: 5 }, { goaCode: "5", steigerung: 2.3 }], _signatures: { patient: "x", doctor: "x" }, invoiceMeta: { datum: "2026-01-01" } };
   const at = "2026-01-02";
   assert.equal(hvAgreesRates(hv, at, [{ goaCode: "267", steigerung: 3.2 }]), true);
