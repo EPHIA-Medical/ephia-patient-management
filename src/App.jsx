@@ -42,6 +42,9 @@ import Spinner from "./components/ui/Spinner";
 import ConsentFormPreview, { ConsentFormView } from "./components/consent/ConsentFormComponents";
 import { resolveConsentTemplate, getAvailableConsentTemplates, consentTemplateLabel, practiceForDocument } from "./components/consent/consentTemplateStore";
 import SignaturePad, { SignatureModal } from "./components/consent/SignaturePad";
+import ConsentUploadDialog from "./components/consent/ConsentUploadDialog";
+import ConsentUploadView from "./components/consent/ConsentUploadView";
+import { consentUploadFilename, isTouchDevice, isUploadedConsent, loadConsentUpload, shareOrDownload, splitParts } from "./components/consent/consentUpload";
 import PinGate from "./components/consent/PinGate";
 import { serializeMarkers } from "./components/treatment/markerUtils";
 import TreatmentMap from "./components/treatment/TreatmentMap";
@@ -249,6 +252,7 @@ export default function EphiaInvoice() {
   const [showHvDoctorSign, setShowHvDoctorSign] = useState(false);
   const [consentPatient, setConsentPatient] = useState(null); // patient for active consent flow
   const [consentTemplate, setConsentTemplate] = useState(null); // active consent template
+  const [consentUploadPatient, setConsentUploadPatient] = useState(null); // patient whose signed Bogen is being uploaded
   const [consentWarningPatient, setConsentWarningPatient] = useState(null); // patient pending consent warning confirmation
   const [consentStartTemplate, setConsentStartTemplate] = useState(null); // template picked in the consent warning dialog
   const [consentHandback, setConsentHandback] = useState(null); // completed consent entry waiting for PIN-gated device handback
@@ -2311,6 +2315,115 @@ export default function EphiaInvoice() {
     }
   };
 
+  // Demographics and Anamnese entries from a consent form go into the patient record
+  const syncConsentToPatient = async (raw, demoFields, newAnamneseEntries) => {
+    if (!raw || !session || !currentMEK || (Object.keys(demoFields).length === 0 && newAnamneseEntries.length === 0)) return;
+    const existingData = (typeof raw.data === "object" && raw.data) ? raw.data : {};
+    // Merge demographics
+    const merged = { ...existingData, ...demoFields };
+    // Merge anamnese: add new entries (by questionId), update detailText if changed but keep original addedAt
+    const existingAnamnese = existingData.anamnese || [];
+    const updatedAnamnese = [...existingAnamnese];
+    for (const entry of newAnamneseEntries) {
+      const idx = updatedAnamnese.findIndex(e => e.questionId === entry.questionId);
+      if (idx === -1) {
+        updatedAnamnese.push(entry);
+      } else if (entry.detailText && entry.detailText !== updatedAnamnese[idx].detailText) {
+        updatedAnamnese[idx] = { ...updatedAnamnese[idx], detailText: entry.detailText };
+      }
+    }
+    merged.anamnese = updatedAnamnese;
+    const newPatientHash = await computePatientHash(getPatientIdentifier(merged), currentMEK);
+    const { ciphertext, iv } = await encryptData(merged, currentMEK);
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/patients?id=eq.${pgv(raw.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Prefer": "return=representation" },
+      body: JSON.stringify({ data: ciphertext, iv, patient_hash: newPatientHash, encryption_version: 1 }),
+    });
+    if (!res.ok) throw new Error(`Patient update failed (${res.status})`);
+    // Reload patients to reflect changes
+    const patientRecords = await supabaseFetchPatients(session.access_token, user.id);
+    const decryptedPatients = [];
+    for (const rec of patientRecords) {
+      let pd = rec.data;
+      if (currentMEK && rec.encryption_version >= 1 && rec.iv && typeof pd === "string") {
+        try { pd = await decryptData(pd, rec.iv, currentMEK); } catch (e) { continue; }
+      }
+      decryptedPatients.push({ ...rec, data: pd });
+    }
+    setPatients(decryptedPatients);
+    // Update selectedPatient
+    const updated = decryptedPatients.find(p => p.id === raw.id);
+    if (updated) {
+      const ud = (typeof updated?.data === "object" && updated?.data) || {};
+      setSelectedPatient({ vorname: ud.vorname || "", nachname: ud.nachname || "", email: ud.email || "", _raw: updated });
+    }
+  };
+
+  // Encrypted files stored apart from the documents (photos, uploaded Aufklärungsbögen)
+  const photoApi = session && currentMEK ? {
+    load: (ids) => loadPhotos({ token: session.access_token, userId: user.id, mek: currentMEK, ids }),
+    save: (documentId, id, src) => savePhoto({ token: session.access_token, userId: user.id, mek: currentMEK, documentId, id, src }),
+  } : null;
+
+  // ─── Signed Aufklärungsbogen from paper or another provider (scan or file) ───
+  const handleConsentUpload = async ({ title, signedOn, files, findings }, onProgress) => {
+    const target = consentUploadPatient;
+    const patientDbId = target._raw ? target._raw.id : target.id;
+    const raw = patients.find((p) => p.id === patientDbId) || target._raw;
+    const pd = (raw && typeof raw.data === "object" && raw.data) || {};
+    const behId = pendingDocBehIdRef.current || null;
+    const stored = files.map((f) => ({ type: f.type, name: f.name, parts: splitParts(f.src).map((src) => ({ id: crypto.randomUUID(), src })) }));
+    let entry = {
+      id: "consent_" + crypto.randomUUID(),
+      _consentForm: true,
+      _patientDbId: patientDbId,
+      _behandlungId: behId,
+      patient: { vorname: pd.vorname || target.vorname || "", nachname: pd.nachname || target.nachname || "", email: pd.email || target.email || "", phone: pd.phone || "", address1: pd.address1 || "", address2: pd.address2 || "", country: pd.country || "Deutschland" },
+      invoiceMeta: { datum: signedOn, ort: practice.city || "" },
+      consentData: {},
+      consentUpload: {
+        title, signedOn, findings, complete: false, uploadedAt: new Date().toISOString(),
+        files: stored.map((f) => ({ ...f, parts: f.parts.map((p) => p.id) })),
+      },
+      _practice: practiceForDocument(practice),
+      savedAt: new Date().toISOString(),
+    };
+    // The files refer to the document, so it comes first and counts only once all are stored
+    const created = await saveDocAdapter(entry, "aufklaerung", patientDbId, behId);
+    try {
+      const parts = stored.flatMap((f) => f.parts);
+      for (const [i, part] of parts.entries()) {
+        await photoApi.save(created.id, part.id, part.src);
+        onProgress(i + 1, parts.length);
+      }
+      entry = { ...entry, consentUpload: { ...entry.consentUpload, complete: true } };
+      await updateDocAdapter(created.id, entry);
+    } catch (e) {
+      // Nothing half-saved stays behind; if this fails too, the entry shows as incomplete
+      try { await deleteDocAdapter(created.id); } catch (err) { console.error("Failed to remove incomplete upload:", err); }
+      throw e;
+    }
+    entry = { ...entry, _supabaseId: created.id, _docType: "aufklaerung", _createdAt: created.created_at || new Date().toISOString() };
+    logActivity(patientDbId, "aufklaerung", created.id, "created", "Unterschriebener Aufklärungsbogen hochgeladen");
+    setInvoices((prev) => [entry, ...prev]);
+    pendingDocBehIdRef.current = null;
+    setConsentUploadPatient(null);
+    try {
+      await syncConsentToPatient(raw, {}, findings.map((f) => ({ ...f, addedAt: signedOn })));
+      setSaveToast("Aufklärungsbogen gespeichert");
+      setTimeout(() => setSaveToast(""), 2500);
+    } catch (e) {
+      console.error("Failed to add findings to the Anamnese:", e);
+      showErrorToast("Der Bogen ist gespeichert, aber die Angaben konnten nicht in die Anamnese übernommen werden.");
+    }
+  };
+
+  const downloadConsentUpload = async (inv) => {
+    try { const { blob } = await loadConsentUpload(inv, photoApi.load); await shareOrDownload(blob, consentUploadFilename(inv)); }
+    catch (e) { console.error("Consent download failed:", e); showErrorToast(e?.message || "Der Bogen konnte nicht geladen werden."); }
+  };
+
   // ─── Consent Form Completion Handler ───
   const handleConsentComplete = async (consentData) => {
     if (!consentPatient) return;
@@ -2373,48 +2486,7 @@ export default function EphiaInvoice() {
       const newAnamneseEntries = allQs
         .filter(q => consentData.answers?.[q.id] === true)
         .map(q => ({ questionId: q.id, questionLabel: q.label, detailText: consentData.answers?.[q.id + "_text"] || "", addedAt: today }));
-      if ((Object.keys(demoFields).length > 0 || newAnamneseEntries.length > 0) && session && currentMEK && consentPatient._raw) {
-        const raw = consentPatient._raw;
-        const existingData = (typeof raw.data === "object" && raw.data) ? raw.data : {};
-        // Merge demographics
-        const merged = { ...existingData, ...demoFields };
-        // Merge anamnese: add new entries (by questionId), update detailText if changed but keep original addedAt
-        const existingAnamnese = existingData.anamnese || [];
-        const updatedAnamnese = [...existingAnamnese];
-        for (const entry of newAnamneseEntries) {
-          const idx = updatedAnamnese.findIndex(e => e.questionId === entry.questionId);
-          if (idx === -1) {
-            updatedAnamnese.push(entry);
-          } else if (entry.detailText && entry.detailText !== updatedAnamnese[idx].detailText) {
-            updatedAnamnese[idx] = { ...updatedAnamnese[idx], detailText: entry.detailText };
-          }
-        }
-        merged.anamnese = updatedAnamnese;
-        const newPatientHash = await computePatientHash(getPatientIdentifier(merged), currentMEK);
-        const { ciphertext, iv } = await encryptData(merged, currentMEK);
-        await fetch(`${SUPABASE_URL}/rest/v1/patients?id=eq.${pgv(raw.id)}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Prefer": "return=representation" },
-          body: JSON.stringify({ data: ciphertext, iv, patient_hash: newPatientHash, encryption_version: 1 }),
-        });
-        // Reload patients to reflect changes
-        const patientRecords = await supabaseFetchPatients(session.access_token, user.id);
-        const decryptedPatients = [];
-        for (const rec of patientRecords) {
-          let pd = rec.data;
-          if (currentMEK && rec.encryption_version >= 1 && rec.iv && typeof pd === "string") {
-            try { pd = await decryptData(pd, rec.iv, currentMEK); } catch (e) { continue; }
-          }
-          decryptedPatients.push({ ...rec, data: pd });
-        }
-        setPatients(decryptedPatients);
-        // Update selectedPatient
-        const updated = decryptedPatients.find(p => p.id === raw.id);
-        if (updated) {
-          const ud = (typeof updated?.data === "object" && updated?.data) || {};
-          setSelectedPatient({ vorname: ud.vorname || "", nachname: ud.nachname || "", email: ud.email || "", _raw: updated });
-        }
-      }
+      await syncConsentToPatient(consentPatient._raw, demoFields, newAnamneseEntries);
     } catch (e) { console.error("Error syncing consent demographics/anamnese to patient:", e); }
 
     setInvoices(prev => [entry, ...prev]);
@@ -3109,8 +3181,26 @@ export default function EphiaInvoice() {
                 }
               }}>Verstanden, fortfahren</button>
             </div>
+            {photoApi && docsMigrated.current && (
+              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between gap-3 flex-wrap">
+                <span className="text-xs text-gray-600">Bogen schon unterschrieben?</span>
+                <button className="px-3 py-2 sm:py-1.5 text-xs rounded border border-[#DFE3EB] text-gray-700 hover:bg-gray-50 font-medium" onClick={() => {
+                  setConsentUploadPatient(consentWarningPatient);
+                  setConsentWarningPatient(null);
+                  setConsentStartTemplate(null);
+                }}>{isTouchDevice() ? "Scannen oder hochladen" : "Datei hochladen"}</button>
+              </div>
+            )}
           </div>
         </div>
+      )}
+
+      {consentUploadPatient && photoApi && (
+        <ConsentUploadDialog
+          patientName={[consentUploadPatient.vorname, consentUploadPatient.nachname].filter(Boolean).join(" ")}
+          onSave={handleConsentUpload}
+          onClose={() => { pendingDocBehIdRef.current = null; setConsentUploadPatient(null); }}
+        />
       )}
 
       {confirmDeletePatient && (() => {
@@ -4117,6 +4207,7 @@ export default function EphiaInvoice() {
             onDownloadHV={handleDownloadHV}
             onDownloadTD={handleDownloadTD}
             onDownloadConsent={(inv) => {
+              if (isUploadedConsent(inv)) { downloadConsentUpload(inv); return; }
               setViewingInvoice(inv);
               setPreviewTab("consent");
               navigate(`/aufklaerung/${inv._supabaseId || String(inv.id)}`);
@@ -4564,10 +4655,7 @@ export default function EphiaInvoice() {
             invoices={invoices}
             behandlungen={behandlungen}
             docsMigrated={docsMigrated.current}
-            photoApi={session && currentMEK ? {
-              load: (ids) => loadPhotos({ token: session.access_token, userId: user.id, mek: currentMEK, ids }),
-              save: (documentId, id, src) => savePhoto({ token: session.access_token, userId: user.id, mek: currentMEK, documentId, id, src }),
-            } : null}
+            photoApi={photoApi}
             kleinunternehmer={practice.kleinunternehmer}
             practice={practice}
             activityLog={activityLog}
@@ -4591,6 +4679,7 @@ export default function EphiaInvoice() {
             }}
             onViewConsent={(inv) => openDocModal(inv, "consent")}
             onDownloadConsent={(inv) => {
+              if (isUploadedConsent(inv)) { downloadConsentUpload(inv); return; }
               const prevPatientId = activePatientId;
               setViewingInvoice(inv);
               setPreviewTab("consent");
@@ -4776,6 +4865,17 @@ export default function EphiaInvoice() {
 
         {/* ═══ CONSENT FORM PREVIEW ═══ */}
         {(isPreviewPage || docModalOpen) && viewingInvoice && viewingInvoice._consentForm && (() => {
+          if (isUploadedConsent(viewingInvoice)) {
+            const done = viewingInvoice.consentUpload.complete;
+            return wrapDocModal(
+              <ConsentUploadView doc={viewingInvoice} load={photoApi?.load} onBack={docModalOpen ? undefined : () => {
+                const patId = viewingInvoice._patientDbId;
+                setViewingInvoice(null);
+                navigate(patId ? `/patients/${patId}` : "/aufklaerung");
+              }} />,
+              <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-medium rounded ${done ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>{done ? "Unterschrieben" : "Upload unvollständig"}</span>
+            );
+          }
           const cd = viewingInvoice.consentData || {};
           const tpl = resolveConsentTemplate(cd, practice);
           const viewPractice = viewingInvoice._practice || practice;

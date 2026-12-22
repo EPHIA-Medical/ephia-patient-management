@@ -7,6 +7,7 @@ import { patientBetragStr, patientBetragRechenweg } from "../../utils/patientBet
 import PatientBetragField from "./PatientBetragField";
 import { treatmentDateOf } from "../../utils/copySources";
 import { resolveConsentTemplate } from "../consent/consentTemplateStore";
+import { isUploadedConsent, uploadedConsentStatus } from "../consent/consentUpload";
 import PraeparatAutocomplete from "../ui/PraeparatAutocomplete";
 import Select from "../ui/Select";
 import { VectorSummary, VectorLegend } from "../treatment/vectors";
@@ -262,7 +263,7 @@ export default function BehandlungDetailPanel({
   // Vorbereitung: the Anamnese comes from the Aufklärungsbogen (its questionnaire), not from a
   // second form here. The Bogen of this Termin wins; otherwise the patient's latest one is shown.
   const isConsent = (d) => d._consentForm || d._docType === "aufklaerung";
-  const consentDate = (d) => (d._createdAt || d.savedAt || "").slice(0, 10);
+  const consentDate = (d) => d.consentUpload?.signedOn || (d._createdAt || d.savedAt || "").slice(0, 10);
   const terminConsent = (patientDocs || []).filter((d) => isConsent(d) && inv._behandlungId && d._behandlungId === inv._behandlungId)
     .sort((x, y) => consentDate(y).localeCompare(consentDate(x)))[0] || null;
   // Fallback for older treatments: the latest Bogen from on or before the treatment day
@@ -270,16 +271,19 @@ export default function BehandlungDetailPanel({
   const otherConsents = (patientDocs || []).filter(isConsent).sort((x, y) => consentDate(y).localeCompare(consentDate(x)));
   const latestConsent = terminConsent || (behDay && otherConsents.find((d) => consentDate(d) && consentDate(d) <= behDay)) || otherConsents[0] || null;
   // § 630e Abs. 2 Nr. 2 BGB: the Aufklärung has to happen before the treatment. Consent forms carry
-  // no signing timestamp, so the creation date stands in for it.
+  // no signing timestamp, so the creation date stands in for it (uploaded ones have a date).
   const consentAfter = !!(latestConsent && behDay && consentDate(latestConsent) && consentDate(latestConsent) > behDay);
   const consentFromOtherTermin = !!latestConsent && !terminConsent;
   const consentSigs = latestConsent?.consentData?._signatures;
   const consentRefused = !!latestConsent?.consentData?.refused;
-  const consentSigned = !!(consentSigs?.patient && consentSigs?.doctor);
-  const consentStatus = !latestConsent ? null : consentRefused ? "Abgelehnt" : consentSigned ? "Unterschrieben" : consentSigs?.patient ? "Ärzt:in fehlt" : "Entwurf";
+  // Uploaded forms were signed outside the app and have no questionnaire the app could read
+  const consentUploaded = isUploadedConsent(latestConsent);
+  const consentSigned = consentUploaded ? !!latestConsent.consentUpload.complete : !!(consentSigs?.patient && consentSigs?.doctor);
+  const consentStatus = !latestConsent ? null : consentUploaded ? uploadedConsentStatus(latestConsent) : consentRefused ? "Abgelehnt" : consentSigned ? "Unterschrieben" : consentSigs?.patient ? "Ärzt:in fehlt" : "Entwurf";
   // Questions answered with "Ja", with the patient's own details
   const consentFindings = (() => {
     if (!latestConsent) return [];
+    if (consentUploaded) return (latestConsent.consentUpload.findings || []).map((f) => ({ id: f.questionId, label: f.questionLabel, text: f.detailText }));
     const a = latestConsent.consentData?.answers || latestConsent.consentData || {};
     const tpl = resolveConsentTemplate(latestConsent.consentData, practice);
     if (!tpl) return [];
@@ -291,7 +295,7 @@ export default function BehandlungDetailPanel({
   })();
   const prepSummary = [
     !latestConsent ? "Kein Aufklärungsbogen" : `Aufklärung vom ${fmtDate(consentDate(latestConsent))}: ${consentStatus}${consentAfter ? ", nach der Behandlung" : ""}`,
-    latestConsent && !consentRefused ? (consentFindings.length ? `${consentFindings.length} ${consentFindings.length === 1 ? "Auffälligkeit" : "Auffälligkeiten"}` : "Anamnese unauffällig") : null,
+    latestConsent && !consentRefused ? (consentFindings.length ? `${consentFindings.length} ${consentFindings.length === 1 ? "Auffälligkeit" : "Auffälligkeiten"}` : consentUploaded ? "Anamnese im hochgeladenen Bogen" : "Anamnese unauffällig") : null,
     td.indikation ? "Indikation dokumentiert" : null,
   ].filter(Boolean).join(" · ");
   const prepDone = consentSigned && !consentRefused && !consentAfter && !!td.indikation;
@@ -444,7 +448,7 @@ export default function BehandlungDetailPanel({
                     {consentRefused ? (
                       <p className="text-sm text-red-700">Die Patient:in hat die Einwilligung abgelehnt.</p>
                     ) : consentFindings.length === 0 ? (
-                      <p className="text-sm text-gray-600">Anamnese unauffällig, alle Fragen mit Nein beantwortet.</p>
+                      <p className="text-sm text-gray-600">{consentUploaded ? "Die Anamnese steht im hochgeladenen Bogen. Wichtige Angaben wurden nicht eingetragen." : "Anamnese unauffällig, alle Fragen mit Nein beantwortet."}</p>
                     ) : (
                       <ul className="space-y-1">
                         {consentFindings.map((f) => (

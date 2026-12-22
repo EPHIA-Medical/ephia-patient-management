@@ -3,7 +3,9 @@
 -- Run this in the Supabase SQL editor BEFORE the matching frontend goes live.
 -- It is idempotent: safe to run more than once.
 --
--- One row per photo. `data` is AES-256-GCM ciphertext made in the practice's browser
+-- One row per photo. Uploaded Aufklärungsbögen use the same table, cut into parts
+-- (consentUpload.files in the encrypted document).
+-- `data` is AES-256-GCM ciphertext made in the practice's browser
 -- (same key as the documents); the server never sees an image. What the photo shows
 -- and when it was added is inside the encrypted document (treatmentDoc.photos).
 -- Rows cannot be changed or deleted on their own: a photo removed from a Behandlungsdoku

@@ -7,6 +7,7 @@ import SendToPatientDialog from "../invoice/SendToPatientDialog";
 import { treatmentCopySources } from "../../utils/copySources";
 import { fmtDate } from "../../utils/helpers";
 import { resolveConsentTemplate } from "../consent/consentTemplateStore";
+import { isUploadedConsent, uploadedConsentStatus } from "../consent/consentUpload";
 import { criticalFindings } from "../../utils/criticalFindings";
 import { FACE_IMAGE_B64 } from "../../constants";
 import TreatmentDocPreview from "./TreatmentDocumentPreview";
@@ -162,6 +163,7 @@ export default function PatientDetailView({ accessToken, patient, invoices, beha
 
   // ── Helper functions (shared across components) ──
   const hasConsentRisks = (inv) => {
+    if (isUploadedConsent(inv)) return inv.consentUpload.findings?.length > 0;
     const a = inv.consentData?.answers || inv.consentData || {};
     const tpl = resolveConsentTemplate(inv.consentData, practice);
     if (!tpl) return false;
@@ -183,6 +185,7 @@ export default function PatientDetailView({ accessToken, patient, invoices, beha
     if (inv._consentForm || inv._docType === "aufklaerung") {
       const sigs = inv.consentData?._signatures;
       const risk = hasConsentRisks(inv);
+      if (isUploadedConsent(inv)) return { label: uploadedConsentStatus(inv), color: inv.consentUpload.complete ? "text-green-600" : "text-amber-500", risk, done: inv.consentUpload.complete };
       if (inv.consentData?.refused) return { label: "Abgelehnt", color: "text-red-500", risk };
       if (sigs?.patient && sigs?.doctor) return { label: "Unterschrieben", color: "text-green-600", risk, done: true };
       if (sigs?.patient) return { label: "Ärzt:in fehlt", color: "text-amber-500", risk };

@@ -3,6 +3,7 @@ import { isKostenvoranschlag } from "../../utils/hvRules";
 import { PrimaryButton, ListSearch, thCls } from "../ui/ListCard";
 import { fmtDate, fmt, evalAmount } from "../../utils/helpers";
 import { resolveConsentTemplate, consentTemplateLabel } from "../consent/consentTemplateStore";
+import { isUploadedConsent } from "../consent/consentUpload";
 import { spawnConfetti } from "../ui/ConfettiBurst";
 import { invoiceGesamt } from "../../utils/invoiceTotals";
 import { getPraeparate } from "../../utils/praeparate";
@@ -444,12 +445,13 @@ export default function InvoiceListView({ invoices, kleinunternehmer, onView, on
                 const vorname = p.vorname || (p.name || "").split(" ")[0] || "";
                 const nachname = p.nachname || (p.name || "").split(" ").slice(1).join(" ") || "";
                 const cd = inv.consentData || {};
-                const templateName = consentTemplateLabel(resolveConsentTemplate(cd)).substring(0, 30) || "–";
+                const uploaded = isUploadedConsent(inv);
+                const templateName = (uploaded ? inv.consentUpload.title : consentTemplateLabel(resolveConsentTemplate(cd))).substring(0, 30) || "–";
                 const createdAt = inv._createdAt ? fmtDate(inv._createdAt.slice(0, 10)) : (inv.savedAt ? fmtDate(inv.savedAt.slice(0, 10)) : "–");
                 const isRefused = cd.refused;
                 const hasPatientSig = !!cd._signatures?.patient;
                 const hasDoctorSig = !!cd._signatures?.doctor;
-                const consentStatus = isRefused ? "refused" : (hasPatientSig && hasDoctorSig) ? "complete" : hasPatientSig ? "pending_doctor" : "draft";
+                const consentStatus = uploaded ? (inv.consentUpload.complete ? "complete" : "upload_open") : isRefused ? "refused" : (hasPatientSig && hasDoctorSig) ? "complete" : hasPatientSig ? "pending_doctor" : "draft";
                 return (
                   <tr key={inv._supabaseId || inv.id} className="border-b border-gray-50 hover:bg-blue-50 transition cursor-pointer" onClick={() => onView(inv)}>
                     <td className="px-3 py-3 align-middle"><span className="text-sm text-gray-700">{vorname}</span></td>
@@ -461,6 +463,8 @@ export default function InvoiceListView({ invoices, kleinunternehmer, onView, on
                         ? <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium bg-red-100 text-red-700 rounded">Abgelehnt</span>
                         : consentStatus === "complete"
                         ? <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium bg-green-100 text-green-700 rounded">Vollständig</span>
+                        : consentStatus === "upload_open"
+                        ? <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-700 rounded">Upload unvollständig</span>
                         : consentStatus === "pending_doctor"
                         ? <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium bg-amber-100 text-amber-700 rounded">Ärzt:in fehlt</span>
                         : <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium bg-gray-100 text-gray-500 rounded">Entwurf</span>

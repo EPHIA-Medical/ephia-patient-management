@@ -56,8 +56,10 @@ export function withHistory(previous, updated, at = new Date().toISOString()) {
   return { ...updated, lastModifiedAt: at, _history: [...history, { at, before }] };
 }
 
-// All photo ids a document refers to, including removed ones that only the history still shows
+// Ids of all separately stored files of a document: photos (also removed ones that only the
+// history still shows) and the parts of an uploaded Aufklärungsbogen
 export function photoIdsOf(doc) {
   const lists = [doc?.treatmentDoc?.photos, ...(doc?._history || []).map((h) => h.before?.photos)];
-  return [...new Set(lists.flatMap((l) => (l || []).map((p) => p.id)))];
+  const uploaded = (doc?.consentUpload?.files || []).flatMap((f) => f.parts);
+  return [...new Set([...lists.flatMap((l) => (l || []).map((p) => p.id)), ...uploaded])];
 }

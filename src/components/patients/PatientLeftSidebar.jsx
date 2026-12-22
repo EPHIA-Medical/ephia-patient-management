@@ -196,7 +196,7 @@ export default function PatientLeftSidebar({
         <h3 className="px-5 py-3.5 text-sm font-semibold text-gray-500 uppercase tracking-wider">Anamnese</h3>
         <div className="px-5 pb-4">
           {anamnese.length === 0 ? (
-            <p className="text-sm text-gray-400 italic">Noch keine Einträge. Einträge werden automatisch aus ausgefüllten Aufklärungsbögen übernommen.</p>
+            <p className="text-sm text-gray-400 italic">Noch keine Einträge. Einträge werden aus in der App ausgefüllten Aufklärungsbögen übernommen. Bei hochgeladenen Bögen kreuzt Du sie beim Hochladen an.</p>
           ) : (
             <div className="space-y-0">
               {anamnese.map((entry, i) => (
