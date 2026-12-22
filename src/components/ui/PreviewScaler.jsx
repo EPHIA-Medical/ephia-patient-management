@@ -14,6 +14,7 @@ export default function PreviewScaler({ children }) {
   React.useEffect(() => {
     if (!containerRef.current) return;
     const update = () => {
+      if (!containerRef.current) return; // the observer can fire once more while closing
       const w = containerRef.current.getBoundingClientRect().width - pad * 2;
       setScale(w / A4_WIDTH_PX);
     };

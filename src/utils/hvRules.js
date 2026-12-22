@@ -9,8 +9,9 @@ export const HV_THRESHOLD = 3.5;
 
 // Layout of the printed HV. 2 = only what § 2 Abs. 2 GOÄ allows (Nummer, Bezeichnung,
 // Steigerungssatz, Betrag, Erstattungshinweis), so no Präparat or other costs. HVs without `_hvLayout` keep the old layout, because they
-// may already have been signed in that form. Saving the form again moves them to 2.
-export const HV_LAYOUT = 2;
+// may already have been signed in that form. Saving the form again moves them to the current layout.
+// 3 = the total is called "Honorar gesamt", because Präparat and Sachkosten are not in it.
+export const HV_LAYOUT = 3;
 export const hvLayoutOf = (doc) => (doc && doc._hvLayout) || 1;
 
 // Kostenvoranschläge are no longer created; the ones already saved stay viewable, never as an HV

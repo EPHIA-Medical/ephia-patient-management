@@ -114,7 +114,7 @@ export default function HonorarvereinbarungPreview({ practice, patient: rawPatie
             </tr>
           )}
           <tr style={{ fontWeight: "700", borderTop: noMwst ? "1.5px solid #222" : undefined }}>
-            <td colSpan={strict ? 3 : 4} style={{ padding: "5px 6px", textAlign: "right" }}>Gesamtbetrag</td>
+            <td colSpan={strict ? 3 : 4} style={{ padding: "5px 6px", textAlign: "right" }}>{layout >= 3 ? "Honorar gesamt" : "Gesamtbetrag"}</td>
             <td style={{ padding: "5px 0 5px 6px", textAlign: "right" }}>{fmt(tableGesamt)}</td>
           </tr>
           {!strict && isKlein && (
