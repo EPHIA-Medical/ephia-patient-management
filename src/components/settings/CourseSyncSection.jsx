@@ -8,13 +8,9 @@ import { generateCourseSyncKeyPair, sealCourseSyncPrivateKey, newLinkCode, linkC
 //
 // For Dozent:innen of EPHIA courses. Connects this account to their profile in
 // admin.ephia.de so the Proband:innen of their course days arrive as patients
-// (lib/courseSync.js). The menu entry only shows once this page was opened
-// (admin.ephia.de links to it), so other practices never see it.
-
-export const COURSE_SYNC_SEEN_KEY = "ephia_course_sync_seen";
-export function courseSyncSeen() {
-  try { return localStorage.getItem(COURSE_SYNC_SEEN_KEY) === "1"; } catch (e) { return false; }
-}
+// (lib/courseSync.js). SettingsPage lists and renders this section only for
+// accounts that are a Dozent:in in admin.ephia.de (fetchCourseSyncAllowed in
+// lib/courseSyncRunner.js), so other practices never see it.
 
 const SELECT = "course_sync_public_key,course_sync_code_expires_at,course_sync_linked_at";
 const fmtDay = (iso) => new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -40,7 +36,6 @@ export default function CourseSyncSection({ session, currentMEK, userId, onChang
   };
 
   useEffect(() => {
-    try { localStorage.setItem(COURSE_SYNC_SEEN_KEY, "1"); } catch (e) { /* private mode */ }
     firstLoad();
     return () => clearInterval(timer.current);
   }, []);

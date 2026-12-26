@@ -5,6 +5,7 @@ import { cleanEntry, hashLinkCode, isRef, keyFingerprint, normaliseLinkCode, syn
 import { GET as listRoute, PUT as putRoute } from "@/app/api/course-sync/entries/route";
 import { DELETE as unlinkRoute, POST as linkRoute } from "@/app/api/course-sync/link/route";
 import { POST as revokeRoute } from "@/app/api/course-sync/revoke/route";
+import { GET as eligibilityRoute } from "@/app/api/course-sync/eligibility/route";
 
 const SECRET = "s".repeat(40);
 const SUPA = "https://supa.test";
@@ -147,6 +148,41 @@ describe("course sync routes", () => {
     const bad = await unlinkRoute(new NextRequest(`https://api.test/api/course-sync/link?user_id=${USER}&today=2027-01-01`, { method: "DELETE", headers: auth }));
     expect(bad.status).toBe(503);
     expect(failing).toHaveLength(1);
+  });
+
+  it("shows the settings only to accounts admin.ephia.de knows as Dozent:in", async () => {
+    const asked: { url: string; body: unknown; auth: string | null }[] = [];
+    const stub = (opts: { confirmed?: boolean; eligible?: boolean; adminStatus?: number; id: string }) =>
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+        if (String(url).includes("/auth/v1/user")) {
+          return new Response(JSON.stringify({ id: opts.id, email: "Dozentin@example.com", email_confirmed_at: opts.confirmed === false ? null : "2026-01-01T00:00:00Z" }), { status: 200 });
+        }
+        asked.push({ url: String(url), body: JSON.parse(String(init.body)), auth: new Headers(init.headers).get("authorization") });
+        return new Response(JSON.stringify({ eligible: opts.eligible ?? false }), { status: opts.adminStatus ?? 200 });
+      });
+    const call = () => eligibilityRoute(new NextRequest("https://api.test/api/course-sync/eligibility", { headers: { authorization: "Bearer user-jwt", origin: "https://invoicing.ephia.de" } }));
+
+    stub({ id: "u-yes", eligible: true });
+    let res = await call();
+    expect(await res.json()).toEqual({ eligible: true });
+    expect(asked[0].url).toBe("https://admin.ephia.de/api/pms-link/eligible");
+    expect(asked[0].body).toEqual({ email: "Dozentin@example.com" });
+    expect(asked[0].auth).toBe(`Bearer ${SECRET}`);
+
+    stub({ id: "u-no", eligible: false });
+    expect(await (await call()).json()).toEqual({ eligible: false });
+
+    // admin.ephia.de unreachable or failing: hidden, not open
+    stub({ id: "u-down", eligible: true, adminStatus: 500 });
+    expect(await (await call()).json()).toEqual({ eligible: false });
+
+    // an unconfirmed address is nobody
+    stub({ id: "u-unconfirmed", eligible: true, confirmed: false });
+    res = await call();
+    expect(res.status).toBe(401);
+
+    vi.stubGlobal("fetch", async () => new Response("", { status: 401 }));
+    expect((await eligibilityRoute(new NextRequest("https://api.test/api/course-sync/eligibility"))).status).toBe(401);
   });
 
   it("revokes by ref and drops the ciphertext", async () => {

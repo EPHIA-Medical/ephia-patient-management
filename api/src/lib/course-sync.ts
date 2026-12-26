@@ -11,7 +11,8 @@
  * PMS_INVITE_SECRET, which both services already share).
  */
 import crypto from "node:crypto";
-import { b64url, rest, restJson } from "@/lib/shares";
+import { supabaseUrl } from "@/lib/auth-hook";
+import { b64url, rest, restJson, serviceHeaders } from "@/lib/shares";
 
 export const LINK_CODE_MINUTES = 15;
 export const MAX_ENTRIES_PER_CALL = 500;
@@ -27,6 +28,47 @@ export function syncSecretOk(authHeader: string | null): boolean {
   const a = crypto.createHash("sha256").update(given).digest();
   const b = crypto.createHash("sha256").update(secret).digest();
   return crypto.timingSafeEqual(a, b);
+}
+
+// ── who may see the settings ──
+
+/** The account behind a browser request and its login address, verified by Supabase Auth. */
+export async function emailFromToken(authHeader: string | null): Promise<{ id: string; email: string } | null> {
+  const token = (authHeader || "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const res = await fetch(`${supabaseUrl()}/auth/v1/user`, { headers: { ...serviceHeaders(), Authorization: `Bearer ${token}` } });
+  if (!res.ok) return null;
+  const user = (await res.json()) as { id?: string; email?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
+  // An unconfirmed address proves nothing about who is asking.
+  if (!user?.id || !user.email || !(user.email_confirmed_at || user.confirmed_at)) return null;
+  return { id: user.id, email: user.email };
+}
+
+const ELIGIBLE_TTL_MS = 5 * 60_000;
+const eligibleCache = new Map<string, { at: number; eligible: boolean }>();
+
+/**
+ * Asks admin.ephia.de whether this login address belongs to a Dozent:in
+ * there. Only those accounts see the "EPHIA-Kurse" settings. Cached for a
+ * few minutes per account; throws when admin.ephia.de cannot be asked.
+ */
+export async function courseSyncEligible(userId: string, email: string, nowMs = Date.now()): Promise<boolean> {
+  const hit = eligibleCache.get(userId);
+  if (hit && nowMs - hit.at < ELIGIBLE_TTL_MS) return hit.eligible;
+  const secret = process.env.PMS_COURSE_SYNC_SECRET || process.env.PMS_INVITE_SECRET || "";
+  if (secret.length < 32) throw new Error("course sync secret not set");
+  const base = (process.env.ADMIN_API_URL || "https://admin.ephia.de").replace(/\/+$/, "");
+  const res = await fetch(`${base}/api/pms-link/eligible`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) throw new Error(`admin eligibility check failed (${res.status})`);
+  const eligible = ((await res.json()) as { eligible?: boolean }).eligible === true;
+  eligibleCache.set(userId, { at: nowMs, eligible });
+  return eligible;
 }
 
 // ── validation ──

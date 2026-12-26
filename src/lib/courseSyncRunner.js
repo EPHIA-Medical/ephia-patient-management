@@ -7,6 +7,7 @@
 // inbox itself, so a nudge carries no data that is trusted.
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY, pgv } from "./supabase/client.js";
+import { API_URL } from "./shareApi.js";
 import { encryptData, decryptData, computePatientHash, getPatientIdentifier } from "./crypto.js";
 import {
   decryptInboxEntry, openCourseSyncPrivateKey, mergeCoursePatient, removeKurstermin, isUntouchedCoursePatient, inboxAction,
@@ -171,6 +172,18 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
     }
   }
   return counts;
+}
+
+// Whether this account may see the "EPHIA-Kurse" settings: only accounts that
+// are a Dozent:in in admin.ephia.de. Our API asks there. Any failure means no.
+export async function fetchCourseSyncAllowed(token) {
+  try {
+    const res = await fetch(`${API_URL}/api/course-sync/eligibility`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return false;
+    return (await res.json()).eligible === true;
+  } catch (e) {
+    return false;
+  }
 }
 
 export function courseSyncNotice({ added, merged = 0, removed }) {

@@ -22,7 +22,7 @@ import {
   computePatientHash, getPatientIdentifier
 } from "./lib/crypto";
 import { escrowConfigured, buildEscrowFields, verifyMekCheck } from "./lib/escrow";
-import { startCourseSync, courseSyncNotice } from "./lib/courseSyncRunner";
+import { startCourseSync, courseSyncNotice, fetchCourseSyncAllowed } from "./lib/courseSyncRunner";
 import { DEFAULT_PRACTICE, autoLogoutMinutes, ZUSCHLAEGE, BOTOX_GOA_ITEMS, PUNKTWERT, SACHKOSTEN_INFO, ICD10_CODES, PRIORITY_COUNTRIES, OTHER_COUNTRIES, TREATMENT_TYPES, treatmentShort, treatmentLabel, icd10CodesFor, FILLER_INFILTRATION_OPTIONS, FILLER_ANAESTHESIE_OPTIONS, SPRITZEN_GROESSEN } from "./constants";
 import { parseDE, evalAmount, fmt, fmtDate, todayLocal, buildLineItems, calcWeightedForGesamt, calcGoaBetrag, calcGesamt, parsePlzOrt, combinePlzOrt, nextInvoiceNumber, toDE, flashOrtField, lookupPlz } from "./utils/helpers";
 import { subscribeToast, showToast } from "./utils/toast";
@@ -554,6 +554,7 @@ export default function EphiaInvoice() {
   // Runs once after login and then whenever the account's inbox changes.
   // Only for accounts that set the connection up (Einstellungen → EPHIA-Kurse).
   const [courseSyncOn, setCourseSyncOn] = useState(false);
+  const [courseSyncAllowed, setCourseSyncAllowed] = useState(false);
   const courseSyncRef = useRef({});
   courseSyncRef.current = { session, invoices };
   useEffect(() => {
@@ -661,6 +662,9 @@ export default function EphiaInvoice() {
       // Check migration version to determine data source
       const profile = profiles.length > 0 ? profiles[0] : null;
       setCourseSyncOn(!!profile?.course_sync_public_key);
+      // The "EPHIA-Kurse" settings are for Dozent:innen only; admin.ephia.de knows who is one.
+      setCourseSyncAllowed(false);
+      fetchCourseSyncAllowed(accessToken).then(setCourseSyncAllowed);
       const migVersion = profile?.docs_migration_version || 0;
       docsMigrated.current = migVersion >= 1;
 
@@ -3421,6 +3425,7 @@ export default function EphiaInvoice() {
             isFirstTime={isFirstTimeUser} session={session} currentMEK={currentMEK} userId={user?.id} avvAcceptance={avvAcceptance} agbAcceptance={agbAcceptance}
             patients={patients} invoices={invoices} behandlungen={behandlungen}
             onCourseSyncChange={setCourseSyncOn}
+            showCourseSync={courseSyncAllowed || courseSyncOn}
           />
         )}
 
