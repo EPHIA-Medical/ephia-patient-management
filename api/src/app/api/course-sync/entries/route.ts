@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  MAX_ENTRIES_PER_CALL, cleanEntry, cleanupOldEntries, isDay, isUuid, keyFingerprint, linkedPublicKey, listEntries,
-  revokeUpcoming, syncSecretOk, upsertEntries, type InboxEntryInput,
+  MAX_ENTRIES_PER_CALL, cleanEntry, cleanupOldEntries, dropUnimported, isDay, isUuid, keyFingerprint, linkedPublicKey, listEntries,
+  syncSecretOk, upsertEntries, type InboxEntryInput,
 } from "@/lib/course-sync";
 
 // Server to server only: the inbox of one connected account, as admin.ephia.de sees it.
@@ -24,8 +24,9 @@ export async function GET(req: NextRequest) {
   try {
     const key = await linkedPublicKey(userId);
     if (!key) {
-      // Not connected: nothing upcoming may stay in the inbox either.
-      await revokeUpcoming(userId, from);
+      // Not connected: ciphertext nobody imported has no reason to stay.
+      // Patients already made from entries are not touched from here.
+      await dropUnimported(userId, from);
       return NextResponse.json({ linked: false });
     }
     await cleanupOldEntries(userId, from);

@@ -121,13 +121,19 @@ export async function unlink(userId: string, today: string): Promise<void> {
   await revokeUpcoming(userId, today);
 }
 
-/**
- * Takes back every entry from `today` on. Part of ending a connection, and
- * repeated whenever admin.ephia.de asks about an account that is not
- * connected, so a revoke that failed half-way is made up for.
- */
+/** Takes back every entry from `today` on: the explicit end of a connection by admin.ephia.de. */
 export async function revokeUpcoming(userId: string, today: string): Promise<void> {
   await revokeWhere(`user_id=eq.${userId}&course_day=gte.${today}&revoked_at=is.null`);
+}
+
+/**
+ * For an account that is not connected: drops entries that never became a
+ * patient. Entries that did are left alone, because a missing link is not a
+ * revocation. The account may have ended the connection itself, and its
+ * patients stay then.
+ */
+export async function dropUnimported(userId: string, today: string): Promise<void> {
+  await revokeWhere(`user_id=eq.${userId}&course_day=gte.${today}&revoked_at=is.null&imported_at=is.null&patient_id=is.null`);
 }
 
 // ── entries ──

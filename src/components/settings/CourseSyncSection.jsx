@@ -41,9 +41,16 @@ export default function CourseSyncSection({ session, currentMEK, userId, onChang
 
   useEffect(() => {
     try { localStorage.setItem(COURSE_SYNC_SEEN_KEY, "1"); } catch (e) { /* private mode */ }
-    load().catch(() => { setState({ linkedAt: null, codeExpiresAt: null }); setError("Der Status konnte nicht geladen werden."); });
+    firstLoad();
     return () => clearInterval(timer.current);
   }, []);
+
+  // Unknown is not "not connected": setting up again would cut an existing
+  // connection, so that button only shows once the status is known.
+  const firstLoad = () => {
+    setError("");
+    load().catch(() => { setState({ unknown: true }); setError("Der Status konnte nicht geladen werden."); });
+  };
 
   // While a code is open, watch for admin.ephia.de redeeming it.
   useEffect(() => {
@@ -65,7 +72,7 @@ export default function CourseSyncSection({ session, currentMEK, userId, onChang
   };
 
   const start = async () => {
-    if (busy) return;
+    if (busy || !state || state.unknown || state.linkedAt) return;
     if (!currentMEK) { setError("Deine Verschlüsselung ist nicht entsperrt. Bitte melde Dich ab und wieder an."); return; }
     setBusy(true); setError("");
     try {
@@ -95,12 +102,15 @@ export default function CourseSyncSection({ session, currentMEK, userId, onChang
     if (busy) return;
     setBusy(true); setError("");
     try {
+      // The inbox first, and only on success the link: entries left behind
+      // without a connection could later be read as cancelled bookings.
+      // Entries not yet imported are of no use without the key. Patients stay.
+      const cleared = await fetch(`${SUPABASE_URL}/rest/v1/course_patient_inbox?user_id=eq.${pgv(userId)}`, { method: "DELETE", headers });
+      if (!cleared.ok) throw new Error(`inbox ${cleared.status}`);
       await patchProfile({
         course_sync_public_key: null, course_sync_private_key: null, course_sync_private_key_iv: null,
         course_sync_code_hash: null, course_sync_code_expires_at: null, course_sync_linked_at: null,
       });
-      // Entries not yet imported are of no use without the key. Patients stay.
-      await fetch(`${SUPABASE_URL}/rest/v1/course_patient_inbox?user_id=eq.${pgv(userId)}`, { method: "DELETE", headers });
       setCode(""); setConfirmOff(false);
       setState({ linkedAt: null, codeExpiresAt: null });
       if (onChange) onChange(false);
@@ -161,7 +171,11 @@ export default function CourseSyncSection({ session, currentMEK, userId, onChang
         </div>
       )}
 
-      {!state.linkedAt && !code && (
+      {state.unknown && (
+        <button className="px-3 py-1.5 text-xs rounded border border-[#DFE3EB] text-gray-600 hover:bg-gray-50" onClick={() => { setState(null); firstLoad(); }}>Erneut laden</button>
+      )}
+
+      {!state.unknown && !state.linkedAt && !code && (
         <button className="px-4 py-2 text-sm rounded-lg bg-gray-900 text-white font-medium hover:bg-gray-800 transition inline-flex items-center gap-2 disabled:opacity-60" disabled={busy} onClick={start}>
           {busy && <Spinner className="h-3.5 w-3.5" />}Verbindung einrichten
         </button>
