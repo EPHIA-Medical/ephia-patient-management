@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   MAX_ENTRIES_PER_CALL, cleanEntry, cleanupOldEntries, isDay, isUuid, keyFingerprint, linkedPublicKey, listEntries,
-  syncSecretOk, upsertEntries, type InboxEntryInput,
+  revokeUpcoming, syncSecretOk, upsertEntries, type InboxEntryInput,
 } from "@/lib/course-sync";
 
 // Server to server only: the inbox of one connected account, as admin.ephia.de sees it.
@@ -23,7 +23,11 @@ export async function GET(req: NextRequest) {
   if (!isUuid(userId) || !isDay(from)) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   try {
     const key = await linkedPublicKey(userId);
-    if (!key) return NextResponse.json({ linked: false });
+    if (!key) {
+      // Not connected: nothing upcoming may stay in the inbox either.
+      await revokeUpcoming(userId, from);
+      return NextResponse.json({ linked: false });
+    }
     await cleanupOldEntries(userId, from);
     const rows = await listEntries(userId, from);
     return NextResponse.json({

@@ -125,6 +125,15 @@ describe("course sync routes", () => {
     expect(await res.json()).toEqual({ linked: true, key_fp: keyFingerprint(KEY), entries: [{ ref: "b1", tag: "t1", course_day: "2027-01-12", revoked: false, imported: true }] });
   });
 
+  it("revokes what is left when asked about an account that is not connected", async () => {
+    const calls = stubSupabase((c) => (c.url.includes("/profiles?") ? [{ ...linkedProfile[0], course_sync_linked_at: null }] : undefined));
+    const res = await listRoute(new NextRequest(`https://api.test/api/course-sync/entries?user_id=${USER}&from=2027-01-01`, { headers: auth }));
+    expect(await res.json()).toEqual({ linked: false });
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.url).toContain("course_day=gte.2027-01-01");
+    expect(patch.body).toMatchObject({ ciphertext: null });
+  });
+
   it("ends the link before it revokes, and fails loudly if the link cannot be ended", async () => {
     const calls = stubSupabase(() => undefined);
     const ok = await unlinkRoute(new NextRequest(`https://api.test/api/course-sync/link?user_id=${USER}&today=2027-01-01`, { method: "DELETE", headers: auth }));

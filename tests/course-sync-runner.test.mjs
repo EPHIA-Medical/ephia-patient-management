@@ -164,6 +164,17 @@ test("a patient booked on two course days survives the first cancellation and go
   assert.equal(db.patients.length, 0);
 });
 
+test("both bookings of one patient cancelled before the same pass: the patient goes", async () => {
+  db.course_patient_inbox.push(await inboxRow("b1", payload()));
+  await run();
+  db.course_patient_inbox.push(await inboxRow("b2", payload({ kurs: { datum: "2027-02-09" } })));
+  await run();
+  for (const r of db.course_patient_inbox) r.revoked_at = "2027-01-02T00:00:00Z";
+  assert.deepEqual(await run(), { added: 0, merged: 0, updated: 0, removed: 1, kept: 1 });
+  assert.equal(db.patients.length, 0);
+  assert.equal(db.course_patient_inbox.length, 0);
+});
+
 test("an entry without an e-mail address never merges by name", async () => {
   const own = { vorname: "Test", nachname: "Person", email: "", phone: "", address1: "", address2: "", country: "Deutschland" };
   const hash = await computePatientHash("test|person", mek);

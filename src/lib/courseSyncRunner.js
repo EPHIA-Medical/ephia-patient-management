@@ -111,6 +111,8 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
                 method: "PATCH",
                 body: JSON.stringify({ created_patient: true }),
               });
+              // Rows of this same pass were read before that update.
+              for (const r of rows) if (r.id !== row.id && r.patient_id === row.patient_id) r.created_patient = true;
             }
             counts.kept += 1;
           }

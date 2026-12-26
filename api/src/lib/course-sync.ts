@@ -118,6 +118,15 @@ export async function unlink(userId: string, today: string): Promise<void> {
     body: JSON.stringify({ course_sync_linked_at: null, course_sync_code_hash: null, course_sync_code_expires_at: null }),
   });
   if (!res.ok) throw new Error(`profiles unlink failed (${res.status}): ${await res.text().catch(() => "")}`);
+  await revokeUpcoming(userId, today);
+}
+
+/**
+ * Takes back every entry from `today` on. Part of ending a connection, and
+ * repeated whenever admin.ephia.de asks about an account that is not
+ * connected, so a revoke that failed half-way is made up for.
+ */
+export async function revokeUpcoming(userId: string, today: string): Promise<void> {
   await revokeWhere(`user_id=eq.${userId}&course_day=gte.${today}&revoked_at=is.null`);
 }
 
