@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { fmtDate } from "../../utils/helpers";
+import { upcomingKurstermin } from "../../lib/courseSync";
 import { ListCard, ListTitle, PrimaryButton, ListSearch, DeleteIconButton, ListEmpty, thCls, theadRowCls, rowCls, tdCls } from "../ui/ListCard";
 
 // ═══════════════════ Patient List View ═══════════════════
@@ -25,6 +26,8 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
 
   // Build patient list from patients table, enriched with invoice counts
   // Safely handle both decrypted (object) and still-encrypted (string) patient data
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const patientList = patients.map((p) => {
     const d = (typeof p.data === "object" && p.data !== null) ? p.data : {};
     const email = (d.email || "").toLowerCase();
@@ -57,6 +60,7 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
       email,
       vorname: d.vorname || "",
       nachname: d.nachname || "",
+      kurstermin: upcomingKurstermin(d, todayIso),
       invoiceCount: matchingInvoices.filter((inv) => !inv._hvOnly && !inv._consentForm).length,
       hvCount,
       offen: Math.round(offen * 100) / 100,
@@ -143,7 +147,14 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
           {sorted.map((p) => (
             <tr key={p._raw.id || p.email} className={rowCls} onClick={() => onSelectPatient(p)}>
               <td className={tdCls}><span className="text-sm text-gray-700">{p.vorname}</span></td>
-              <td className={tdCls}><span className="text-sm font-medium text-gray-700">{p.nachname}</span></td>
+              <td className={tdCls}>
+                <span className="text-sm font-medium text-gray-700">{p.nachname}</span>
+                {p.kurstermin && (
+                  <span className="ml-2 text-[11px] text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 whitespace-nowrap" title={[p.kurstermin.kurs, p.kurstermin.ort].filter(Boolean).join(", ")}>
+                    Kurs {p.kurstermin.datum === todayIso ? "heute" : fmtDate(p.kurstermin.datum)}{p.kurstermin.uhrzeit ? `, ${p.kurstermin.uhrzeit}` : ""}
+                  </span>
+                )}
+              </td>
               <td className={tdCls}><span className="text-sm text-gray-500 break-all">{p.email}</span></td>
               <td className={tdCls + " hidden sm:table-cell"}><span className="text-sm text-gray-500">{p.invoiceCount}</span></td>
               <td className={tdCls + " hidden md:table-cell"}><span className={`text-sm ${p.offen > 0 ? "text-amber-600 font-medium" : "text-gray-400"}`}>{p.offen > 0 ? p.offen.toFixed(2).replace(".", ",") + " €" : "–"}</span></td>

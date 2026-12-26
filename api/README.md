@@ -131,3 +131,31 @@ address revokes the older one; addresses with keys get no mail (`active`).
 Setup: run `supabase/migrations/0006_pms_invites.sql`, set
 `PMS_INVITE_SECRET` here and the same value in ephia-admin, and
 `/api/health` shows `pmsInviteSecret: true`.
+
+## Course patients from admin.ephia.de
+
+Dozent:innen of EPHIA courses connect their account to their profile in
+admin.ephia.de (app: Einstellungen → EPHIA-Kurse, `/einstellungen/kurse`).
+The Proband:innen booked on their course days then arrive as patients, and
+a cancelled booking takes its patient away again unless it was worked on.
+
+    src/app/api/course-sync/link/route.ts     POST redeem a one-time code, DELETE end the connection
+    src/app/api/course-sync/entries/route.ts  GET what is in an account's inbox, PUT entries
+    src/app/api/course-sync/revoke/route.ts   POST take bookings back
+    src/lib/course-sync.ts                    validation and storage (tested)
+    ../src/lib/courseSync.js                  app side: key pair, decryption, patient rules (tested)
+    ../src/lib/courseSyncRunner.js            app side: inbox → patients, Realtime nudge plus poll
+
+- Migration `supabase/migrations/0011_course_patient_sync.sql` (profile
+  columns, table `course_patient_inbox`, Realtime publication).
+- Server to server only. Secret: `PMS_COURSE_SYNC_SECRET`, or
+  `PMS_INVITE_SECRET` if that is not set (ephia-admin does the same).
+  `/api/health` → `pmsCourseSyncSecret`.
+- E2EE: admin.ephia.de encrypts every entry to the account's own public key
+  (`profiles.course_sync_public_key`); the private key is stored encrypted
+  with the MEK. This service stores ciphertext and has no key for it. The
+  app decrypts an entry, saves the patient under the MEK and clears the
+  entry's ciphertext.
+- An entry whose course day is more than 30 days past is deleted the next
+  time admin.ephia.de lists the inbox.
+

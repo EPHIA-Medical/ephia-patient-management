@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from "react";
 import InfoTooltip from "../ui/InfoTooltip";
 import Spinner from "../ui/Spinner";
 import ConsentTemplateEditor from "./ConsentTemplateEditor";
+import CourseSyncSection, { courseSyncSeen } from "./CourseSyncSection";
 import { photoIdsOf } from "../../utils/docHistory";
 import { loadPhotos, savePhoto } from "../../lib/supabase/photos";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, pgv } from "../../lib/supabase/client";
@@ -30,6 +31,8 @@ export const SETTINGS_SECTIONS = [
   { id: "aufklaerung", label: "Aufklärungsbögen", desc: "Die Bögen, die Patient:innen vor der Behandlung lesen, beantworten und unterschreiben." },
   { id: "sicherheit", label: "Sicherheit", desc: "Automatischer Logout, Praxis-PIN und Passwort." },
   { id: "daten", label: "Daten & Backup", desc: "Alle Daten exportieren oder aus einem Backup wiederherstellen.", needsAccount: true },
+  // Only for Dozent:innen: listed once the page was opened through its link from admin.ephia.de.
+  { id: "kurse", label: "EPHIA-Kurse", desc: "Patient:innen Deiner EPHIA-Kurstermine automatisch übernehmen.", needsAccount: true, dozentOnly: true },
 ];
 
 const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
@@ -39,7 +42,7 @@ const fmtDateTime = (iso) => (iso ? new Date(iso).toLocaleDateString("de-DE", { 
 // `practice` is the saved state, `draft` the edited copy (lifted into App so it
 // survives leaving the page). Nothing is stored until "Speichern".
 
-export default function SettingsPage({ practice, setPractice, draft, setDraft, dirty, onSave, onDiscard, section, templateId, onNavigate, isFirstTime, session, currentMEK, userId, patients, invoices, behandlungen, avvAcceptance, agbAcceptance }) {
+export default function SettingsPage({ practice, setPractice, draft, setDraft, dirty, onSave, onDiscard, section, templateId, onNavigate, isFirstTime, session, currentMEK, userId, patients, invoices, behandlungen, avvAcceptance, agbAcceptance, onCourseSyncChange }) {
   const [pwCurrent, setPwCurrent] = React.useState("");
   const [pwNew, setPwNew] = React.useState("");
   const [pwConfirm, setPwConfirm] = React.useState("");
@@ -306,7 +309,7 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
   const [saving, setSaving] = useState(false);
   const [confirmRemoveTpl, setConfirmRemoveTpl] = useState(null);
 
-  const sections = SETTINGS_SECTIONS.filter((s) => !(s.needsAccount && (isFirstTime || !session)));
+  const sections = SETTINGS_SECTIONS.filter((s) => !(s.needsAccount && (isFirstTime || !session)) && !(s.dozentOnly && section !== s.id && !courseSyncSeen()));
   const active = sections.find((s) => s.id === section) || sections[0];
 
   useEffect(() => { window.scrollTo({ top: 0 }); }, [active.id, templateId]);
@@ -683,6 +686,7 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
     praxis: renderPraxis, kontakt: renderKontakt, rechnungen: renderRechnungen, praeparate: renderPraeparate,
     aufklaerung: () => (templateId ? renderTemplateEditor() : renderTemplateList()),
     sicherheit: renderSicherheit, daten: renderDaten,
+    kurse: () => <CourseSyncSection session={session} currentMEK={currentMEK} userId={userId} onChange={onCourseSyncChange} />,
   };
 
   const inTemplateEditor = active.id === "aufklaerung" && templateId;

@@ -19,6 +19,8 @@ export function GET() {
       resendWebhookSecret: Boolean(process.env.RESEND_WEBHOOK_SECRET),
       // PMS invitations from admin.ephia.de
       pmsInviteSecret: (process.env.PMS_INVITE_SECRET || "").length >= 32,
+      // Course patients from admin.ephia.de (own secret, else the invite secret)
+      pmsCourseSyncSecret: (process.env.PMS_COURSE_SYNC_SECRET || process.env.PMS_INVITE_SECRET || "").length >= 32,
     },
   });
 }
