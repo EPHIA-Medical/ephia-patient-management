@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanEntry, hashLinkCode, isRef, keyFingerprint, normaliseLinkCode, syncSecretOk } from "@/lib/course-sync";
 import { GET as listRoute, PUT as putRoute } from "@/app/api/course-sync/entries/route";
-import { POST as linkRoute } from "@/app/api/course-sync/link/route";
+import { DELETE as unlinkRoute, POST as linkRoute } from "@/app/api/course-sync/link/route";
 import { POST as revokeRoute } from "@/app/api/course-sync/revoke/route";
 
 const SECRET = "s".repeat(40);
@@ -123,6 +123,19 @@ describe("course sync routes", () => {
     });
     const res = await listRoute(new NextRequest(`https://api.test/api/course-sync/entries?user_id=${USER}&from=2027-01-01`, { headers: auth }));
     expect(await res.json()).toEqual({ linked: true, key_fp: keyFingerprint(KEY), entries: [{ ref: "b1", tag: "t1", course_day: "2027-01-12", revoked: false, imported: true }] });
+  });
+
+  it("ends the link before it revokes, and fails loudly if the link cannot be ended", async () => {
+    const calls = stubSupabase(() => undefined);
+    const ok = await unlinkRoute(new NextRequest(`https://api.test/api/course-sync/link?user_id=${USER}&today=2027-01-01`, { method: "DELETE", headers: auth }));
+    expect(ok.status).toBe(200);
+    expect(calls.map((c) => c.url.split("/rest/v1/")[1].split("?")[0])).toEqual(["profiles", "course_patient_inbox"]);
+
+    const failing: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => { failing.push(String(url)); return new Response("nope", { status: 500 }); });
+    const bad = await unlinkRoute(new NextRequest(`https://api.test/api/course-sync/link?user_id=${USER}&today=2027-01-01`, { method: "DELETE", headers: auth }));
+    expect(bad.status).toBe(503);
+    expect(failing).toHaveLength(1);
   });
 
   it("revokes by ref and drops the ciphertext", async () => {

@@ -111,11 +111,14 @@ export async function linkedPublicKey(userId: string): Promise<string | null> {
 
 /** admin.ephia.de ends the connection: upcoming entries are revoked, the account shows "nicht verbunden". */
 export async function unlink(userId: string, today: string): Promise<void> {
-  await revokeWhere(`user_id=eq.${userId}&course_day=gte.${today}&revoked_at=is.null`);
-  await rest(`profiles?id=eq.${userId}`, {
+  // The link goes first: from here on a PUT is refused, so nothing can
+  // arrive after the revoke below.
+  const res = await rest(`profiles?id=eq.${userId}`, {
     method: "PATCH",
     body: JSON.stringify({ course_sync_linked_at: null, course_sync_code_hash: null, course_sync_code_expires_at: null }),
   });
+  if (!res.ok) throw new Error(`profiles unlink failed (${res.status}): ${await res.text().catch(() => "")}`);
+  await revokeWhere(`user_id=eq.${userId}&course_day=gte.${today}&revoked_at=is.null`);
 }
 
 // ── entries ──

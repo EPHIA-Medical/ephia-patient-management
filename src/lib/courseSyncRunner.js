@@ -57,9 +57,10 @@ async function hasServerRecords(token, patientId) {
   return beh.length > 0 || docs.length > 0;
 }
 
-// One pass over the inbox. Returns { added, updated, removed, kept }.
+// One pass over the inbox. Returns { added, merged, updated, removed, kept }:
+// merged = a booking of somebody who already was a patient of this practice.
 export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = () => false }) {
-  const counts = { added: 0, updated: 0, removed: 0, kept: 0 };
+  const counts = { added: 0, merged: 0, updated: 0, removed: 0, kept: 0 };
   const rows = await api(token, `course_patient_inbox?user_id=eq.${pgv(userId)}&or=(revoked_at.not.is.null,ciphertext.not.is.null)&order=created_at.asc`);
   if (!rows || rows.length === 0) return counts;
 
@@ -88,8 +89,11 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
         const patient = row.patient_id ? await readPatient(token, mek, row.patient_id) : null;
         if (patient && patient.data) {
           const email = (patient.data.email || "").toLowerCase();
+          const remaining = removeKurstermin(patient.data, row.ref);
+          const otherDays = Array.isArray(remaining.kurstermine) && remaining.kurstermine.length > 0;
           const removable = row.created_patient
-            && isUntouchedCoursePatient(removeKurstermin(patient.data, row.ref))
+            && !otherDays
+            && isUntouchedCoursePatient(remaining)
             && !hasLocalRecords(row.patient_id, email)
             && !(await hasServerRecords(token, row.patient_id));
           if (removable) {
@@ -97,8 +101,17 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
             await api(token, `patients?id=eq.${pgv(row.patient_id)}`, { method: "DELETE" });
             counts.removed += 1;
           } else {
-            // Worked on, or the practice's own patient: it stays, only the course day goes.
-            await writePatient(token, mek, row.patient_id, removeKurstermin(patient.data, row.ref));
+            // Worked on, the practice's own patient, or booked on another course
+            // day too: it stays, only this course day goes.
+            await writePatient(token, mek, row.patient_id, remaining);
+            if (row.created_patient && otherDays) {
+              // The patient exists because of the import. Hand that fact to the
+              // remaining bookings, so the last cancellation can still clean up.
+              await api(token, `course_patient_inbox?user_id=eq.${pgv(userId)}&patient_id=eq.${pgv(row.patient_id)}&id=neq.${pgv(row.id)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ created_patient: true }),
+              });
+            }
             counts.kept += 1;
           }
         }
@@ -124,6 +137,14 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
       }
 
       const fresh = mergeCoursePatient(null, payload, row.ref);
+      if (!fresh.email) {
+        // Without an address the only match would be the name, and two people
+        // can share one. Never merged, never created: bookings always carry an
+        // address, so this entry is malformed.
+        console.warn("[course sync] entry without e-mail address skipped:", row.id);
+        await markImported(row, {});
+        continue;
+      }
       const hash = await computePatientHash(getPatientIdentifier(fresh), mek);
       const existing = await api(token, `patients?user_id=eq.${pgv(userId)}&patient_hash=eq.${pgv(hash)}`);
       if (existing.length > 0) {
@@ -131,7 +152,7 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
         const patient = await readPatient(token, mek, existing[0].id);
         if (patient && patient.data) await writePatient(token, mek, existing[0].id, mergeCoursePatient(patient.data, payload, row.ref));
         await markImported(row, { patient_id: existing[0].id, created_patient: false });
-        counts.updated += 1;
+        counts.merged += 1;
       } else {
         const { ciphertext, iv } = await encryptData(fresh, mek);
         const created = await api(token, "patients", {
@@ -150,10 +171,12 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
   return counts;
 }
 
-export function courseSyncNotice({ added, removed }) {
+export function courseSyncNotice({ added, merged = 0, removed }) {
   const parts = [];
   if (added === 1) parts.push("1 Patient:in aus Deinem Kurs hinzugefügt");
   else if (added > 1) parts.push(`${added} Patient:innen aus Deinem Kurs hinzugefügt`);
+  if (merged === 1) parts.push("1 bestehende Patient:in um einen Kurstermin ergänzt");
+  else if (merged > 1) parts.push(`${merged} bestehende Patient:innen um einen Kurstermin ergänzt`);
   if (removed === 1) parts.push("1 stornierte Buchung entfernt");
   else if (removed > 1) parts.push(`${removed} stornierte Buchungen entfernt`);
   return parts.join(", ");
@@ -230,7 +253,7 @@ export function startCourseSync({ userId, getToken, getMEK, hasLocalRecords, onC
     running = true;
     try {
       const counts = await runCourseSyncOnce({ userId, token, mek, hasLocalRecords });
-      if (!stopped && counts.added + counts.updated + counts.removed + counts.kept > 0) await onChanged(counts, first);
+      if (!stopped && counts.added + counts.merged + counts.updated + counts.removed + counts.kept > 0) await onChanged(counts, first);
       first = false;
     } catch (e) {
       console.warn("[course sync] run failed:", e);
