@@ -85,10 +85,14 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
     offen: (p) => p.offen,
     paidThisYear: (p) => p.paidThisYear,
     lastDate: (p) => p.lastInvoiceDate || "",
+    // Next course appointment; patients without one always sort to the end.
+    termin: (p) => (p.kurstermin ? `${p.kurstermin.datum} ${p.kurstermin.uhrzeit || ""}` : null),
   };
+  // The column only exists for accounts that have course patients at all.
+  const showTermin = patientList.some((p) => p.kurstermin);
 
   const sorted = (() => {
-    if (!sortKey || !getters[sortKey]) return filtered;
+    if (!sortKey || !getters[sortKey] || (sortKey === "termin" && !showTermin)) return filtered;
     const getter = getters[sortKey];
     return [...filtered].sort((a, b) => {
       const va = getter(a);
@@ -135,6 +139,7 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
           <tr className={theadRowCls}>
             <th className={thCls} onClick={() => handleSort("vorname")}>Vorname{sortIndicator("vorname")}</th>
             <th className={thCls} onClick={() => handleSort("nachname")}>Nachname{sortIndicator("nachname")}</th>
+            {showTermin && <th className={thCls} onClick={() => handleSort("termin")}>Termin{sortIndicator("termin")}</th>}
             <th className={thCls} onClick={() => handleSort("email")}>E-Mail{sortIndicator("email")}</th>
             <th className={thCls + " hidden sm:table-cell"} onClick={() => handleSort("invoiceCount")}>Rechnungen{sortIndicator("invoiceCount")}</th>
             <th className={thCls + " hidden md:table-cell"} onClick={() => handleSort("offen")}>Offen{sortIndicator("offen")}</th>
@@ -149,12 +154,18 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
               <td className={tdCls}><span className="text-sm text-gray-700">{p.vorname}</span></td>
               <td className={tdCls}>
                 <span className="text-sm font-medium text-gray-700">{p.nachname}</span>
-                {p.kurstermin && (
-                  <span className="ml-2 text-[11px] text-gray-500 bg-gray-100 rounded px-1.5 py-0.5 whitespace-nowrap" title={[p.kurstermin.kurs, p.kurstermin.ort].filter(Boolean).join(", ")}>
-                    Kurs {p.kurstermin.datum === todayIso ? "heute" : fmtDate(p.kurstermin.datum)}{p.kurstermin.uhrzeit ? `, ${p.kurstermin.uhrzeit}` : ""}
-                  </span>
-                )}
               </td>
+              {showTermin && (
+                <td className={tdCls}>
+                  {p.kurstermin ? (
+                    <span className={`text-sm whitespace-nowrap ${p.kurstermin.datum === todayIso ? "font-medium text-gray-800" : "text-gray-500"}`} title={[p.kurstermin.kurs, p.kurstermin.ort].filter(Boolean).join(", ")}>
+                      {p.kurstermin.datum === todayIso ? "Heute" : fmtDate(p.kurstermin.datum)}{p.kurstermin.uhrzeit ? `, ${p.kurstermin.uhrzeit}` : ""}
+                    </span>
+                  ) : (
+                    <span className="text-sm text-gray-400">–</span>
+                  )}
+                </td>
+              )}
               <td className={tdCls}><span className="text-sm text-gray-500 break-all">{p.email}</span></td>
               <td className={tdCls + " hidden sm:table-cell"}><span className="text-sm text-gray-500">{p.invoiceCount}</span></td>
               <td className={tdCls + " hidden md:table-cell"}><span className={`text-sm ${p.offen > 0 ? "text-amber-600 font-medium" : "text-gray-400"}`}>{p.offen > 0 ? p.offen.toFixed(2).replace(".", ",") + " €" : "–"}</span></td>
