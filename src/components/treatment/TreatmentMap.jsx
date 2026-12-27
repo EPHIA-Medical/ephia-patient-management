@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { evalAmount } from "../../utils/helpers";
-import { CHARTS, chartById, chartImage, markerView, usedViews } from "./charts";
+import { CHARTS, DEFAULT_VIEW, chartById, chartImage, isPhotoView, markerView, pickerCharts, usedViews } from "./charts";
 import { ChartFigures } from "./ChartFigure";
 import { trackEvent } from "../../lib/analytics";
 import { MarkerDot, ColorSwatches, DoseChips, PraeparatChips, PraeparatBadge, LiveTotal, DEFAULT_MARKER_COLOR, markerColor, nextMarkerColor, sameAmount } from "./markerUtils";
@@ -75,6 +75,12 @@ export default function TreatmentMap({ markers, setMarkers, einheit, readOnly, n
   // Lines and fans (needle/cannula vectors) next to single points
   const vt = useVectorTools({ markers, setMarkers, color: activeColor, amount: activeAmount, praep: multiPraep ? activePraep : 0, view });
   const setView = (v) => { vt.finish(); setViewRaw(v); setZoom(1); setPan({ x: 0, y: 0 }); };
+  // A first-generation drawing is only kept for the points on it: once its last point is gone,
+  // the editor moves on to the drawing that replaced it
+  React.useEffect(() => {
+    if (!chartById(view).legacy || markers.some((m) => markerView(m) === view)) return;
+    setView(CHARTS.find((c) => c.replaces === view)?.id || DEFAULT_VIEW);
+  }, [markers, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const facePos = (e) => {
     const rect = modalRef.current.getBoundingClientRect();
     return { x: ((e.clientX - rect.left) / rect.width) * 100, y: ((e.clientY - rect.top) / rect.height) * 100 };
@@ -419,7 +425,7 @@ export default function TreatmentMap({ markers, setMarkers, einheit, readOnly, n
                 <div className="space-y-2 mb-3">
                   <EditorRow label="Region">
                     <div className="flex flex-wrap gap-1">
-                      {CHARTS.map((c) => {
+                      {pickerCharts(markers).map((c) => {
                         const n = markers.filter((m) => markerView(m) === c.id).length;
                         const active = view === c.id;
                         return (
@@ -505,7 +511,7 @@ export default function TreatmentMap({ markers, setMarkers, einheit, readOnly, n
                     <button type="button" className="px-1 min-w-[3rem] h-8 text-xs tabular-nums hover:text-gray-900" onClick={resetZoom} title="Zurück auf 100 %">{Math.round(zoom * 100)} %</button>
                     <button type="button" className="w-8 h-8 text-lg leading-none hover:text-gray-900 disabled:opacity-30" disabled={zoom >= MAX_ZOOM} onClick={() => stepZoom(1)} aria-label="Vergrößern" title="Vergrößern">+</button>
                   </div>
-                  {!readOnly && facePhoto && view === "face" && (
+                  {!readOnly && facePhoto && isPhotoView(view) && (
                     <button
                       className="absolute bottom-2 right-2 rounded-full bg-white bg-opacity-90 shadow-md hover:bg-opacity-100 transition flex items-center justify-center"
                       style={{ width: 36, height: 36, zIndex: 20 }}
@@ -550,7 +556,7 @@ export default function TreatmentMap({ markers, setMarkers, einheit, readOnly, n
                 </div>
                 {!markers.some(inView) && <p className="text-sm text-gray-400 pt-1">Noch keine Punkte in dieser Region.</p>}
                 <LiveTotal markers={markers} praeparate={multiPraep ? praepList : null} einheit={einheit} />
-                {!readOnly && view === "face" && (
+                {!readOnly && isPhotoView(view) && (
                   <div className="mt-3">
                     {facePhoto ? (
                       <button

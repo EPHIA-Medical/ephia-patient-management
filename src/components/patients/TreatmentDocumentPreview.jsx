@@ -3,7 +3,7 @@ import { fmtDate, fmtPhone, evalAmount, fmtBetrag } from "../../utils/helpers";
 import { MARKER_COLORS, markerColor, markerLabel, markerTextColor, fmtNum } from "../treatment/markerUtils";
 import { getPraeparate, praeparatTotals, praepMengeStr } from "../../utils/praeparate";
 import { isVector, vectorSummary, makeVectorImage } from "../treatment/vectors";
-import { chartById, chartPng, markerView, usedViews } from "../treatment/charts";
+import { chartById, chartPng, isPhotoView, markerView, usedViews } from "../treatment/charts";
 import { isGuide, treatmentPoints } from "../../utils/markers";
 import { nachsorgeLabels } from "../../utils/nachsorge";
 import { patientBetragStr, patientBetragRechenweg } from "../../utils/patientBetrag";
@@ -99,7 +99,7 @@ export default function TreatmentDocPreview({ practice, patient, treatmentDoc, e
   const chartBox = (v) => (
     <div key={v} style={{ flexShrink: 0 }}>
       <div style={{ position: "relative", width: `${chartSize}px`, height: `${chartSize}px`, border: "1px solid #e5e5e5", borderRadius: "6px", overflow: "hidden", background: "#ffffff" }}>
-        <img src={v === "face" && facePhoto ? facePhoto : (chartPngs[v] || chartById(v).png || "")} alt={chartById(v).label} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+        <img src={isPhotoView(v) && facePhoto ? facePhoto : (chartPngs[v] || chartById(v).png || "")} alt={chartById(v).label} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
         {vectorImages[v] && <img src={vectorImages[v]} alt="" style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", zIndex: 5 }} />}
         {markers.map((m, idx) => {
           if (markerView(m) !== v || isGuide(m)) return null;
