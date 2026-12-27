@@ -14,7 +14,7 @@ const addDays = (iso, n) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export default function TermineView({ patients, behandlungen, onOpenTermin, onCreateTermin, onNewPatient, newPatientId, patientFormOpen }) {
+export default function TermineView({ patients, behandlungen, onOpenTermin, onCreateTermin, onNewPatient, newPatientId, patientFormOpen, onStartKursmodus }) {
   const [creating, setCreating] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [filter, setFilter] = React.useState("alle"); // "alle" | "heute" | "anstehend"
@@ -71,6 +71,7 @@ export default function TermineView({ patients, behandlungen, onOpenTermin, onCr
         </div>}
       </>}
       actions={<>
+        {onStartKursmodus && <button type="button" onClick={onStartKursmodus} className="px-3 py-1.5 text-xs font-medium rounded border border-[#DFE3EB] text-gray-600 hover:bg-gray-50 whitespace-nowrap" title="Nur heutige Termine und Aufklärung, bis die Praxis-PIN eingegeben wird">Kursmodus</button>}
         {onCreateTermin && <PrimaryButton onClick={() => setCreating(true)}>Neuer Termin</PrimaryButton>}
         {all.length > 0 && <ListSearch value={search} onChange={setSearch} />}
       </>}

@@ -68,6 +68,7 @@ import TreatmentDocPreview from "./components/patients/TreatmentDocumentPreview"
 import PatientDetailView from "./components/patients/PatientDetailView";
 import StatisticsPage from "./components/statistics/StatisticsPage";
 import TermineView from "./components/termine/TermineView";
+import KursmodusView from "./components/termine/KursmodusView";
 import InvoiceListView from "./components/invoices/InvoiceListView";
 import NotFoundPage from "./components/ui/NotFoundPage";
 import Select from "./components/ui/Select";
@@ -96,6 +97,13 @@ const encryptForServer = async (obj) => {
 const KIOSK_LOCK_KEY = "ephia_kiosk_lock";
 const readKioskLock = () => { try { return sessionStorage.getItem(KIOSK_LOCK_KEY) === "1"; } catch (e) { return false; } };
 const writeKioskLock = (on) => { try { on ? sessionStorage.setItem(KIOSK_LOCK_KEY, "1") : sessionStorage.removeItem(KIOSK_LOCK_KEY); } catch (e) { /* storage blocked */ } };
+
+// Kursmodus: the app shows only today's Termine and the Aufklärung until the Praxis-PIN
+// is entered. The value is the Kurs-PIN the Kursbetreuung uses to take the device back from
+// a patient. Kept per tab like the kiosk lock, so a reload stays inside the mode.
+const KURSMODUS_KEY = "ephia_kursmodus";
+const readKursmodus = () => { try { const v = sessionStorage.getItem(KURSMODUS_KEY) || ""; return /^\d{4,6}$/.test(v) ? v : ""; } catch (e) { return ""; } };
+const writeKursmodus = (pin) => { try { pin ? sessionStorage.setItem(KURSMODUS_KEY, pin) : sessionStorage.removeItem(KURSMODUS_KEY); } catch (e) { /* storage blocked */ } };
 
 // ═══════════════════ Main App ═══════════════════
 
@@ -366,6 +374,26 @@ export default function EphiaInvoice() {
   // screen, page or modal) is mirrored into sessionStorage; with a PIN set it can only
   // end through the PIN, which clears the marker. A marker found on mount locks the app.
   const [kioskLocked, setKioskLocked] = useState(readKioskLock);
+  // Kursmodus (see KURSMODUS_KEY): "" = off, else the Kurs-PIN
+  const [kursPin, setKursPin] = useState(readKursmodus);
+  const [kursStartOpen, setKursStartOpen] = useState(false);
+  const [kursStartPin, setKursStartPin] = useState("");
+  const [kursExitPin, setKursExitPin] = useState(false);
+  const [kursNotice, setKursNotice] = useState("");
+  const startKursmodus = () => {
+    if (!kioskPin || !/^\d{4,6}$/.test(kursStartPin) || kursStartPin === kioskPin) return;
+    writeKursmodus(kursStartPin);
+    setKursPin(kursStartPin);
+    setKursStartOpen(false);
+    setKursStartPin("");
+    setKursNotice("");
+  };
+  const endKursmodus = () => {
+    writeKursmodus("");
+    setKursPin("");
+    setKursExitPin(false);
+    setKursNotice("");
+  };
   const kioskFlowActive = !!(kioskPin && ((consentPatient && consentTemplate) || consentHandback));
   const kioskFlowWasActive = useRef(false);
   useEffect(() => {
@@ -539,6 +567,7 @@ export default function EphiaInvoice() {
               localStorage.removeItem("ephia_session");
               clearMEKFromSession();
               writeKioskLock(false);
+              writeKursmodus("");
               setSession(null);
               setUser(null);
               setAuthLoading(false);
@@ -1254,6 +1283,8 @@ export default function EphiaInvoice() {
     clearMEKFromSession();
     writeKioskLock(false);
     setKioskLocked(false);
+    writeKursmodus("");
+    setKursPin("");
     setSession(null);
     setUser(null);
     setInvoices([]);
@@ -3091,10 +3122,11 @@ export default function EphiaInvoice() {
     }
     return (
       <PinGate
-        pin={kioskPin}
-        subtitle="Die Seite wurde neu geladen. Zum Fortfahren bitte die Praxis-PIN eingeben."
+        pin={kursPin || kioskPin}
+        title={kursPin ? "Kurs-PIN eingeben" : undefined}
+        subtitle={kursPin ? "Die Seite wurde neu geladen. Zum Fortfahren bitte die Kurs-PIN eingeben." : "Die Seite wurde neu geladen. Zum Fortfahren bitte die Praxis-PIN eingeben."}
         cancelLabel="Abmelden"
-        onSuccess={() => { writeKioskLock(false); setKioskLocked(false); navigate("/patients", { replace: true }); }}
+        onSuccess={() => { writeKioskLock(false); setKioskLocked(false); navigate(kursPin ? "/termine" : "/patients", { replace: true }); }}
         onCancel={handleSignOut}
       />
     );
@@ -3119,6 +3151,82 @@ export default function EphiaInvoice() {
         isLoading={avvSaving}
         error={avvError}
       />
+    );
+  }
+
+  // ─── Kursmodus: nothing of the app but today's Termine and the Aufklärung ───
+  if (kursPin && kioskPin) {
+    const backToKursList = (notice) => {
+      setConsentPatient(null);
+      setConsentTemplate(null);
+      setConsentHandback(null);
+      setConsentHandbackPin(false);
+      pendingDocBehIdRef.current = null;
+      setKursNotice(notice || "");
+    };
+    if (consentPatient && consentTemplate && !consentHandback) {
+      return (
+        <ConsentFormView
+          template={consentTemplate}
+          patient={consentPatient}
+          practice={practice}
+          kioskPin={kursPin}
+          onComplete={handleConsentComplete}
+          onCancel={() => backToKursList("")}
+        />
+      );
+    }
+    if (consentHandback) {
+      return (
+        <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6" style={{ fontFamily: "'Inter', 'Segoe UI', sans-serif" }}>
+          <div className="w-full max-w-sm text-center">
+            <div className="w-16 h-16 md:w-20 md:h-20 mx-auto mb-5 rounded-full bg-teal-50 flex items-center justify-center">
+              <svg className="w-8 h-8 md:w-10 md:h-10 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M5 13l4 4L19 7" /></svg>
+            </div>
+            <h3 className="text-lg md:text-xl font-semibold text-gray-800 mb-2">Vielen Dank!</h3>
+            <p className="text-sm md:text-base text-gray-500 mb-8">Der Aufklärungsbogen wurde gespeichert. Bitte geben Sie das Gerät zurück.</p>
+            <button className="w-full py-3 text-sm md:text-base font-medium rounded-lg bg-gray-800 text-white hover:bg-gray-700 transition" onClick={() => setConsentHandbackPin(true)}>Weiter</button>
+          </div>
+          {consentHandbackPin && (
+            <PinGate
+              pin={kursPin}
+              title="Kurs-PIN eingeben"
+              subtitle="Zum Fortfahren bitte die Kurs-PIN eingeben."
+              onSuccess={() => backToKursList("Aufklärungsbogen gespeichert.")}
+              onCancel={() => setConsentHandbackPin(false)}
+            />
+          )}
+        </div>
+      );
+    }
+    return (
+      <>
+        <KursmodusView
+          patients={patients}
+          behandlungen={behandlungen}
+          invoices={invoices}
+          templates={getAvailableConsentTemplates(practice)}
+          notice={kursNotice}
+          onExit={() => setKursExitPin(true)}
+          onStart={(t, tpl) => {
+            const rec = patients.find((p) => p.id === t.patientId);
+            if (!rec) return;
+            const d = typeof rec.data === "object" && rec.data !== null ? rec.data : {};
+            pendingDocBehIdRef.current = t.behandlungId || null;
+            setKursNotice("");
+            setConsentTemplate(tpl);
+            setConsentPatient({ id: rec.id, vorname: d.vorname || "", nachname: d.nachname || "", email: d.email || "", _raw: rec });
+          }}
+        />
+        {kursExitPin && (
+          <PinGate
+            pin={kioskPin}
+            subtitle="Zum Beenden des Kursmodus bitte die Praxis-PIN eingeben."
+            onSuccess={() => { endKursmodus(); navigate("/termine", { replace: true }); }}
+            onCancel={() => setKursExitPin(false)}
+          />
+        )}
+      </>
     );
   }
 
@@ -4336,6 +4444,43 @@ export default function EphiaInvoice() {
         {/* ═══ STATISTIK ═══ */}
         {isStatisticsPage && <StatisticsPage invoices={invoices} kleinunternehmer={practice.kleinunternehmer} />}
 
+        {kursStartOpen && (
+          <Modal title="Kursmodus starten" z="z-50" onClose={() => setKursStartOpen(false)}>
+            <div className="p-5 max-w-md">
+              <p className="text-sm text-gray-600 leading-relaxed mb-3">
+                Im Kursmodus zeigt dieses Gerät nur die heutigen Termine und den Aufklärungsbogen. Patient:innenakten, Dokumente und Einstellungen sind erst nach Eingabe Deiner Praxis-PIN wieder erreichbar. So kann die Kursbetreuung die Aufklärung vor der Behandlung ausgeben.
+              </p>
+              {!kioskPin ? (
+                <>
+                  <p className="text-sm text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-4">Dafür brauchst Du eine Praxis-PIN. Lege sie in den Einstellungen unter „Sicherheit" fest.</p>
+                  <div className="flex gap-2 justify-end">
+                    <button className="px-3 py-2 text-xs rounded border border-[#DFE3EB] text-gray-600 hover:bg-gray-50" onClick={() => setKursStartOpen(false)}>Abbrechen</button>
+                    <button className="px-3 py-2 text-xs rounded bg-gray-800 text-white hover:bg-gray-700 font-medium" onClick={() => { setKursStartOpen(false); navigate("/einstellungen/sicherheit"); }}>Zu den Einstellungen</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label htmlFor="kurs-pin" className="block text-xs font-medium text-gray-500 mb-1">Kurs-PIN für die Kursbetreuung</label>
+                  <input id="kurs-pin" type="text" inputMode="numeric" autoComplete="off" maxLength={6} autoFocus
+                    className="border border-[#DFE3EB] rounded-lg px-3 py-2 text-sm bg-white w-40 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    placeholder="4–6 Ziffern" value={kursStartPin}
+                    onChange={(e) => setKursStartPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    onKeyDown={(e) => { if (e.key === "Enter") startKursmodus(); }} />
+                  <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
+                    {kursStartPin && kursStartPin === kioskPin
+                      ? "Die Kurs-PIN muss sich von Deiner Praxis-PIN unterscheiden."
+                      : "Mit ihr nimmt die Kursbetreuung das Gerät nach jedem Bogen wieder entgegen. Sie beendet den Kursmodus nicht, das geht nur mit Deiner Praxis-PIN."}
+                  </p>
+                  <div className="flex gap-2 justify-end mt-4">
+                    <button className="px-3 py-2 text-xs rounded border border-[#DFE3EB] text-gray-600 hover:bg-gray-50" onClick={() => setKursStartOpen(false)}>Abbrechen</button>
+                    <button className="px-3 py-2 text-xs rounded bg-gray-800 text-white hover:bg-gray-700 font-medium disabled:opacity-50" disabled={!/^\d{4,6}$/.test(kursStartPin) || kursStartPin === kioskPin} onClick={startKursmodus}>Kursmodus starten</button>
+                  </div>
+                </>
+              )}
+            </div>
+          </Modal>
+        )}
+
         {/* ═══ TERMINE ═══ */}
         {isTerminePage && (
           <TermineView
@@ -4351,6 +4496,7 @@ export default function EphiaInvoice() {
             }}
             newPatientId={createdPatientId}
             patientFormOpen={showAddPatient}
+            onStartKursmodus={() => { setKursStartPin(""); setKursStartOpen(true); }}
             onOpenTermin={(t) => {
               const p = patients.find((x) => x.id === t.patientId);
               if (!p) return;
