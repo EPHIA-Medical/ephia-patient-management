@@ -1,7 +1,8 @@
 import React from "react";
 import { fmtDate, todayLocal } from "../../utils/helpers";
 import { upcomingTermine } from "../../utils/nextTermin";
-import { ListCard, ListTitle, ListSearch, ListEmpty, thStaticCls, theadRowCls, rowCls, tdCls } from "../ui/ListCard";
+import NeuerTerminDialog from "./NeuerTerminDialog";
+import { ListCard, ListTitle, ListSearch, ListEmpty, PrimaryButton, thStaticCls, theadRowCls, rowCls, tdCls } from "../ui/ListCard";
 
 // ═══════════════════ Termine ═══════════════════
 // Every Behandlung and course day, grouped by day: what is coming first (earliest on top),
@@ -13,7 +14,8 @@ const addDays = (iso, n) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export default function TermineView({ patients, behandlungen, onOpenTermin }) {
+export default function TermineView({ patients, behandlungen, onOpenTermin, onCreateTermin }) {
+  const [creating, setCreating] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [filter, setFilter] = React.useState("alle"); // "alle" | "heute" | "anstehend"
   const today = todayLocal();
@@ -57,6 +59,8 @@ export default function TermineView({ patients, behandlungen, onOpenTermin }) {
   };
 
   return (
+    <>
+    {creating && <NeuerTerminDialog patients={patients} onCreate={onCreateTermin} onClose={() => setCreating(false)} />}
     <ListCard
       left={<>
         <ListTitle>Termine</ListTitle>
@@ -66,10 +70,13 @@ export default function TermineView({ patients, behandlungen, onOpenTermin }) {
           {chip("anstehend", "Anstehend")}
         </div>}
       </>}
-      actions={all.length > 0 ? <ListSearch value={search} onChange={setSearch} /> : null}
+      actions={<>
+        {onCreateTermin && <PrimaryButton onClick={() => setCreating(true)}>Neuer Termin</PrimaryButton>}
+        {all.length > 0 && <ListSearch value={search} onChange={setSearch} />}
+      </>}
     >
       {all.length === 0 ? (
-        <ListEmpty title="Noch keine Termine." hint="Lege bei einer Patient:in eine Behandlung mit Datum an, dann erscheint sie hier." />
+        <ListEmpty title="Noch keine Termine." hint="Lege über „Neuer Termin“ den ersten Termin an." />
       ) : list.length === 0 ? (
         <ListEmpty title={s ? "Keine Treffer." : filter === "heute" ? "Heute stehen keine Termine an." : "Keine anstehenden Termine."} />
       ) : (
@@ -109,5 +116,6 @@ export default function TermineView({ patients, behandlungen, onOpenTermin }) {
         </div>
       )}
     </ListCard>
+    </>
   );
 }

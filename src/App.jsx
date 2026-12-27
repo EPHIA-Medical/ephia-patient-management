@@ -430,6 +430,13 @@ export default function EphiaInvoice() {
     }
   }, [dataLoaded, patients.length, pathname]);
 
+  // ─── The app opens on Termine once there are patients (before paint, so the list does not flash) ───
+  React.useLayoutEffect(() => {
+    if (dataLoaded && patients.length > 0 && pathname === "/") {
+      navigate("/termine", { replace: true });
+    }
+  }, [dataLoaded, patients.length, pathname]);
+
   // ─── Scroll to top on page change ───
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -3119,7 +3126,7 @@ export default function EphiaInvoice() {
       {/* ─── Top bar ─── */}
       {!isConsentPage && <div className="bg-white border-b border-[#DFE3EB] px-3 sm:px-6 py-2 sm:py-3 sticky top-0 z-30">
         <div className="flex items-center justify-between">
-          <button onClick={() => navigate("/patients")} className="hover:opacity-70 transition flex-shrink-0"><img src="/logo.svg" alt="EPHIA" style={{ height: "28px" }} className="sm:hidden" /><img src="/logo.svg" alt="EPHIA" style={{ height: "33px" }} className="hidden sm:block" /></button>
+          <button onClick={() => navigate(patients.length > 0 ? "/termine" : "/patients")} className="hover:opacity-70 transition flex-shrink-0"><img src="/logo.svg" alt="EPHIA" style={{ height: "28px" }} className="sm:hidden" /><img src="/logo.svg" alt="EPHIA" style={{ height: "33px" }} className="hidden sm:block" /></button>
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
             {patients.length > 0 && (<button
               className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${isTerminePage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
@@ -4332,6 +4339,7 @@ export default function EphiaInvoice() {
           <TermineView
             patients={patients}
             behandlungen={behandlungen}
+            onCreateTermin={(patientId, termin) => handleCreateBehandlung(patientId, { ...termin, status: "planned" })}
             onOpenTermin={(t) => {
               const p = patients.find((x) => x.id === t.patientId);
               if (!p) return;
