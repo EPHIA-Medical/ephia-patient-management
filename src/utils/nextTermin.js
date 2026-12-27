@@ -22,10 +22,11 @@ export function nextTermine(patients, behandlungen, todayIso) {
   return out;
 }
 
-// Every appointment from today on, earliest first, for the "Termine" page: planned Behandlungen
-// plus course days that have no Behandlung of their own (imported before those were created).
+// Every appointment for the "Termine" page, earliest first: Behandlungen plus course days that
+// have no Behandlung of their own (imported before those were created). With `todayIso` only
+// those from that day on, without it past ones too.
 // Each entry: { key, patientId, behandlungId, datum, zeit, titel, ort, kurs }.
-export function upcomingTermine(patients, behandlungen, todayIso) {
+export function upcomingTermine(patients, behandlungen, todayIso = "") {
   const out = [];
   const withBehandlung = new Set();
   for (const b of behandlungen || []) {

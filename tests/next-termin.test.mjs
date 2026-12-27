@@ -50,3 +50,12 @@ test("upcomingTermine lists every appointment from today on, a course day only o
   assert.equal(list[3].behandlungId, null);
   assert.equal(list[3].ort, "Berlin");
 });
+
+test("upcomingTermine without a day returns past appointments too", async () => {
+  const { upcomingTermine } = await import("../src/utils/nextTermin.js");
+  const list = upcomingTermine(
+    [{ id: "p1", data: { kurstermine: [{ ref: "past", datum: "2027-01-01", uhrzeit: "09:00" }] } }],
+    [{ _id: "b1", _patientId: "p1", datum: "2027-01-09", zeit: "08:00" }, { _id: "b2", _patientId: "p1", datum: "2027-01-20", zeit: "" }],
+  );
+  assert.deepEqual(list.map((t) => t.key), ["k:p1:past", "b:b1", "b:b2"]);
+});

@@ -4,7 +4,8 @@ import { upcomingTermine } from "../../utils/nextTermin";
 import { ListCard, ListTitle, ListSearch, ListEmpty, thStaticCls, theadRowCls, rowCls, tdCls } from "../ui/ListCard";
 
 // ═══════════════════ Termine ═══════════════════
-// Who comes next: every planned Behandlung and course day from today on, grouped by day.
+// Every Behandlung and course day, grouped by day: what is coming first (earliest on top),
+// then what is past (latest on top). "Heute" and "Anstehend" narrow it with one click.
 
 const addDays = (iso, n) => {
   const d = new Date(`${iso}T12:00:00`);
@@ -14,6 +15,7 @@ const addDays = (iso, n) => {
 
 export default function TermineView({ patients, behandlungen, onOpenTermin }) {
   const [search, setSearch] = React.useState("");
+  const [filter, setFilter] = React.useState("alle"); // "alle" | "heute" | "anstehend"
   const today = todayLocal();
   const tomorrow = addDays(today, 1);
 
@@ -21,21 +23,33 @@ export default function TermineView({ patients, behandlungen, onOpenTermin }) {
     const d = typeof p.data === "object" && p.data !== null ? p.data : {};
     return [p.id, { vorname: d.vorname || "", nachname: d.nachname || "" }];
   }));
-  const all = upcomingTermine(patients, behandlungen, today).filter((t) => nameOf.has(t.patientId));
+  const all = upcomingTermine(patients, behandlungen).filter((t) => nameOf.has(t.patientId));
+  const inFilter = filter === "heute" ? all.filter((t) => t.datum === today) : filter === "anstehend" ? all.filter((t) => t.datum >= today) : all;
   const s = search.trim().toLowerCase();
   const list = s
-    ? all.filter((t) => {
+    ? inFilter.filter((t) => {
         const n = nameOf.get(t.patientId);
         return n.vorname.toLowerCase().includes(s) || n.nachname.toLowerCase().includes(s) || t.titel.toLowerCase().includes(s) || fmtDate(t.datum).includes(s);
       })
-    : all;
+    : inFilter;
 
-  const days = [];
-  for (const t of list) {
-    const last = days[days.length - 1];
-    if (last && last.datum === t.datum) last.items.push(t);
-    else days.push({ datum: t.datum, items: [t] });
-  }
+  const groupByDay = (items) => {
+    const out = [];
+    for (const t of items) {
+      const last = out[out.length - 1];
+      if (last && last.datum === t.datum) last.items.push(t);
+      else out.push({ datum: t.datum, items: [t] });
+    }
+    return out;
+  };
+  const upcomingDays = groupByDay(list.filter((t) => t.datum >= today));
+  const pastDays = groupByDay(list.filter((t) => t.datum < today)).reverse();
+  const days = [...upcomingDays, ...pastDays];
+  const todayCount = all.filter((t) => t.datum === today).length;
+  const chip = (id, label) => (
+    <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(filter === id && id !== "alle" ? "alle" : id)}
+      className={`px-2.5 py-1 text-xs rounded-full font-medium border transition whitespace-nowrap ${filter === id ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 border-[#DFE3EB] hover:bg-gray-50"}`}>{label}</button>
+  );
   const dayLabel = (iso) => {
     const weekday = new Date(`${iso}T12:00:00`).toLocaleDateString("de-DE", { weekday: "long" });
     const prefix = iso === today ? "Heute" : iso === tomorrow ? "Morgen" : weekday;
@@ -44,13 +58,20 @@ export default function TermineView({ patients, behandlungen, onOpenTermin }) {
 
   return (
     <ListCard
-      left={<ListTitle>Termine</ListTitle>}
+      left={<>
+        <ListTitle>Termine</ListTitle>
+        {all.length > 0 && <div className="flex items-center gap-1.5 ml-3">
+          {chip("alle", "Alle")}
+          {chip("heute", todayCount > 0 ? `Heute (${todayCount})` : "Heute")}
+          {chip("anstehend", "Anstehend")}
+        </div>}
+      </>}
       actions={all.length > 0 ? <ListSearch value={search} onChange={setSearch} /> : null}
     >
       {all.length === 0 ? (
-        <ListEmpty title="Keine anstehenden Termine." hint="Lege bei einer Patient:in eine Behandlung mit Datum an, dann erscheint sie hier." />
+        <ListEmpty title="Noch keine Termine." hint="Lege bei einer Patient:in eine Behandlung mit Datum an, dann erscheint sie hier." />
       ) : list.length === 0 ? (
-        <ListEmpty title="Keine Treffer." />
+        <ListEmpty title={s ? "Keine Treffer." : filter === "heute" ? "Heute stehen keine Termine an." : "Keine anstehenden Termine."} />
       ) : (
         <div className="overflow-x-auto">
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -65,7 +86,7 @@ export default function TermineView({ patients, behandlungen, onOpenTermin }) {
               <tbody key={day.datum}>
                 <tr className="bg-gray-50/60 border-b border-gray-100">
                   <td colSpan={3} className="px-3 py-2">
-                    <span className={`text-xs font-semibold ${day.datum === today ? "text-gray-800" : "text-gray-500"}`}>{dayLabel(day.datum)}</span>
+                    <span className={`text-xs font-semibold ${day.datum === today ? "text-gray-800" : day.datum < today ? "text-gray-400" : "text-gray-500"}`}>{dayLabel(day.datum)}</span>
                     <span className="ml-2 text-xs text-gray-400">{day.items.length === 1 ? "1 Termin" : `${day.items.length} Termine`}</span>
                   </td>
                 </tr>
