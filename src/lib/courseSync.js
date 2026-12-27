@@ -114,7 +114,10 @@ const cleanStr = (v, max = 200) => (typeof v === "string" ? v.replace(/[\u0000-\
 
 function kursterminFrom(ref, kurs) {
   const k = kurs && typeof kurs === "object" ? kurs : {};
-  return { ref, datum: cleanStr(k.datum, 10), uhrzeit: cleanStr(k.uhrzeit, 5), kurs: cleanStr(k.titel), behandlung: cleanStr(k.behandlung), ort: cleanStr(k.ort) };
+  const termin = { ref, datum: cleanStr(k.datum, 10), uhrzeit: cleanStr(k.uhrzeit, 5), kurs: cleanStr(k.titel), behandlung: cleanStr(k.behandlung), ort: cleanStr(k.ort) };
+  // Richtpreis of the course in cents, when it has one
+  if (Number.isInteger(k.richtpreis_cents) && k.richtpreis_cents > 0 && k.richtpreis_cents < 10000000) termin.richtpreisCents = k.richtpreis_cents;
+  return termin;
 }
 
 // The patient data after an import. `existing` is the stored record (or null
@@ -162,10 +165,13 @@ export function upcomingKurstermin(data, todayIso) {
 // The Behandlung the import creates for a course day, so the Termin is ready
 // for documentation. `kursRef` is how the import finds its own entry again.
 export function courseBehandlung(termin) {
-  return { datum: termin.datum, zeit: termin.uhrzeit || "", titel: termin.behandlung || termin.kurs || "", status: "planned", kursRef: termin.ref };
+  const beh = { datum: termin.datum, zeit: termin.uhrzeit || "", titel: termin.behandlung || termin.kurs || "", status: "planned", kursRef: termin.ref };
+  // Prefills the Honorarvereinbarung and the Rechnung of this Termin
+  if (termin.richtpreisCents) beh.richtpreisCents = termin.richtpreisCents;
+  return beh;
 }
 
-const COURSE_BEHANDLUNG_FIELDS = ["datum", "zeit", "titel", "status", "kursRef"];
+const COURSE_BEHANDLUNG_FIELDS = ["datum", "zeit", "titel", "status", "kursRef", "richtpreisCents"];
 
 // True while a Behandlung of the import is exactly as created: still planned,
 // nothing added. Only then may a cancellation delete it.
@@ -184,6 +190,11 @@ export function updatedCourseBehandlung(data, prevTermin, termin) {
   let changed = false;
   for (const f of ["datum", "zeit", "titel"]) {
     if ((data[f] || "") === before[f] && after[f] !== before[f]) { next[f] = after[f]; changed = true; }
+  }
+  // The Richtpreis is the course's, the practice cannot edit it here: always follows.
+  if ((data.richtpreisCents || 0) !== (after.richtpreisCents || 0)) {
+    if (after.richtpreisCents) next.richtpreisCents = after.richtpreisCents; else delete next.richtpreisCents;
+    changed = true;
   }
   return changed ? next : null;
 }

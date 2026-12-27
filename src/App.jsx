@@ -1930,15 +1930,24 @@ export default function EphiaInvoice() {
     setInvoiceMeta((m) => ({ ...m, nummer: "", datum: todayLocal(), behandlungsdatum: undefined }));
   };
   // From the Schnellrechnung: open the HV form for the patient, prefilled
-  const startHvFromValues = ({ behandlungId, praeparat: p, einheit: e, ml: m, preisProMl: ppm, wunschGesamt: g, treatmentType: tt }) => {
+  // preisFrei: the Präparat is provided (EPHIA course), so it costs nothing and the whole amount is fee.
+  // datum: day of the planned Behandlung, printed on the HV as "Datum der Behandlung".
+  const startHvFromValues = ({ behandlungId, praeparat: p, einheit: e, ml: m, preisProMl: ppm, wunschGesamt: g, treatmentType: tt, preisFrei = false, datum = "" }) => {
     if (!selectedPatient) return;
     pendingDocBehIdRef.current = behandlungId || null;
     handleNewHVForPatient(selectedPatient);
+    if (datum) setInvoiceMeta((meta) => ({ ...meta, datum }));
+    if (!p && preisFrei) {
+      // No Präparat known yet: start with the practice's first saved one of that kind
+      const saved = (practice.praeparate || []).find((s) => s.name && ((s.typ === "filler") === (tt === "filler")));
+      p = saved ? saved.name : "";
+      if (saved && !e) e = saved.einheit;
+    }
     setPraeparat(p || "");
     setTreatmentType(tt === "filler" ? "filler" : "botox");
     setEinheit(tt === "filler" ? "ml" : (e || "SE"));
     setMlStr(m ? String(m).replace(".", ",") : "1");
-    setPreisProMlStr(ppm ? String(ppm).replace(".", ",") : "");
+    setPreisProMlStr(ppm ? String(ppm).replace(".", ",") : (preisFrei ? "0" : ""));
     setWunschGesamtStr(g ? g.toFixed(2).replace(".", ",") : "");
   };
 

@@ -169,8 +169,9 @@ export default function BehandlungDetailPanel({
     const ri = invoices.filter(i => i.invoiceMeta?.nummer && i.invoiceMeta.nummer !== "—");
     const latest = ri.length > 0 ? ri.reduce((best, i) => { const t = i._createdAt || i.savedAt || ""; const bt = best._createdAt || best.savedAt || ""; return t > bt ? i : best; }, ri[0]) : null;
     setQuickInvoiceNummer(latest ? nextInvoiceNumber(latest.invoiceMeta.nummer) || latest.invoiceMeta.nummer : "");
-    setQuickInvoiceWunschStr("");
-    setQuickInvoicePreisStr(storedPreisStr(praepTotals[0]?.name || praep, qMainEinh));
+    // EPHIA course Termin: the Richtpreis is the total and the Präparat is provided, so it costs nothing
+    setQuickInvoiceWunschStr(behandlung?.richtpreisCents > 0 ? (behandlung.richtpreisCents / 100).toFixed(2).replace(".", ",") : "");
+    setQuickInvoicePreisStr(behandlung?.kursRef ? "0" : storedPreisStr(praepTotals[0]?.name || praep, qMainEinh));
     setQuickInvoiceExtraPreis(Object.fromEntries(praepTotals.slice(1).map((t) => [t.idx, storedPreisStr(t.name, t.einheit)]).filter(([, v]) => v)));
     setQuickInvoiceBegruendung("");
     setQuickInvoiceHvVerzicht(false);
@@ -889,7 +890,9 @@ export default function BehandlungDetailPanel({
           const preisAbweichung = storedMain && qPreisProMl > 0 && Math.abs(parseDE(storedMain) - qPreisProMl) > 0.005;
           const externDatumOk = !!quickInvoiceHvExternDatum && (!td.behandlungsDatum || quickInvoiceHvExternDatum <= td.behandlungsDatum);
           const hvOk = !aboveHv || hvCovers || (quickInvoiceHvVerzicht && externDatumOk);
-          const isValid = effectiveWunsch > 0 && qPreisProMl > 0 && extrasValid && quickInvoiceNummer.trim() && effectiveMax > 0 && hvOk && (!needsBegruendung || quickInvoiceBegruendung.trim());
+          // A provided Präparat (EPHIA course) may be entered with 0
+          const preisOk = qPreisProMl > 0 || (!!behandlung?.kursRef && quickInvoicePreisStr.trim() !== "" && qPreisProMl === 0);
+          const isValid = effectiveWunsch > 0 && preisOk && extrasValid && quickInvoiceNummer.trim() && effectiveMax > 0 && hvOk && (!needsBegruendung || quickInvoiceBegruendung.trim());
 
           const realInvoices = invoices.filter(i => i.invoiceMeta?.nummer && i.invoiceMeta.nummer !== "—");
           const latestInv = realInvoices.length > 0 ? realInvoices.reduce((best, i) => { const t = i._createdAt || i.savedAt || ""; const bt = best._createdAt || best.savedAt || ""; return t > bt ? i : best; }, realInvoices[0]) : null;
@@ -929,7 +932,9 @@ export default function BehandlungDetailPanel({
                         onChange={(e) => setQuickInvoicePreisStr(e.target.value)}
                         autoFocus
                       />
-                      {preisAbweichung ? (
+                      {behandlung?.kursRef && qPreisProMl === 0 ? (
+                        <p className="text-xs text-gray-400 mt-0.5">Im EPHIA-Kurs wird das Pr&auml;parat gestellt, deshalb 0. Nach &sect; 10 GO&Auml; darfst Du nur tats&auml;chliche Kosten berechnen.</p>
+                      ) : preisAbweichung ? (
                         <p className="text-xs text-amber-700 mt-0.5">Weicht vom hinterlegten Einkaufspreis ab ({storedMain} &euro;). Nach &sect; 10 GO&Auml; darfst Du nur den tats&auml;chlichen Einkaufspreis berechnen.</p>
                       ) : !storedMain ? (
                         <p className="text-xs text-gray-400 mt-0.5">Tats&auml;chlicher Einkaufspreis (&sect; 10 GO&Auml;). Hinterlege ihn in den Praxis-Einstellungen, dann wird er vorausgef&uuml;llt.</p>
@@ -962,7 +967,7 @@ export default function BehandlungDetailPanel({
                       {maxOhneHvAlways > 0 && !hvForCheck && (
                         <p className="text-xs text-gray-500 mt-1">Ohne Honorarvereinbarung h&ouml;chstens {fmtBetrag(toDE(maxOhneHvAlways))} &euro;</p>
                       )}
-                      {qPreisProMl > 0 && (
+                      {preisOk && (
                         <div className="mt-1.5">
                           <div className="text-xs text-gray-500">
                             <span className="text-gray-400">Max. Steigerungssatz: </span>
@@ -1040,7 +1045,7 @@ export default function BehandlungDetailPanel({
                       />
                     </div>
                   )}
-                  {qPreisProMl > 0 && gesamt > 0 && (
+                  {preisOk && gesamt > 0 && (
                     <div className="mt-4 flex justify-between items-center text-sm font-semibold text-green-600">
                       <span>Dein Verdienst</span>
                       <span>{verdienst > 0 ? verdienst.toFixed(2).replace(".", ",") : "–"} &euro;</span>

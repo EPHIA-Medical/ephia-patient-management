@@ -128,3 +128,22 @@ test("inbox rows: revoked wins, unchanged content is only cleared", () => {
   assert.equal(inboxAction({ ...full, imported_tag: "t2" }), "clear");
   assert.equal(inboxAction({ tag: "t2", imported_tag: "t2", ciphertext: null }), "skip");
 });
+
+test("the Richtpreis travels from the booking to the planned Behandlung", async () => {
+  const { courseBehandlung, isUntouchedCourseBehandlung, updatedCourseBehandlung } = await import("../src/lib/courseSync.js");
+  const withPrice = mergeCoursePatient(null, { ...PAYLOAD, kurs: { ...PAYLOAD.kurs, richtpreis_cents: 9900 } }, REF).kurstermine[0];
+  assert.equal(withPrice.richtpreisCents, 9900);
+  const beh = courseBehandlung(withPrice);
+  assert.equal(beh.richtpreisCents, 9900);
+  assert.equal(isUntouchedCourseBehandlung(beh), true);
+  // Nonsense values are dropped, a missing price leaves the field out
+  for (const bad of [-1, 0, 12.5, "9900", 1e9]) {
+    assert.equal("richtpreisCents" in mergeCoursePatient(null, { ...PAYLOAD, kurs: { ...PAYLOAD.kurs, richtpreis_cents: bad } }, REF).kurstermine[0], false);
+  }
+  const without = mergeCoursePatient(null, PAYLOAD, REF).kurstermine[0];
+  assert.equal("richtpreisCents" in courseBehandlung(without), false);
+  // A price that arrives or changes later follows, also on a Behandlung with a note
+  assert.equal(updatedCourseBehandlung({ ...courseBehandlung(without), notiz: "x" }, without, withPrice).richtpreisCents, 9900);
+  assert.equal("richtpreisCents" in updatedCourseBehandlung(beh, withPrice, without), false);
+  assert.equal(updatedCourseBehandlung(beh, withPrice, withPrice), null);
+});

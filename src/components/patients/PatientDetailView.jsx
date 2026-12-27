@@ -426,6 +426,7 @@ export default function PatientDetailView({ accessToken, patient, invoices, beha
               <div role="tabpanel" className={`[grid-area:1/1] min-w-0 ${centerTab === "behandlungen" ? "" : "invisible"}`} aria-hidden={centerTab !== "behandlungen"}>
                 <PatientBehandlungenSidebar
                   hideHeader
+                  onStartHvFromValues={onStartHvFromValues}
                   onSetPaymentStatus={onSetPaymentStatus}
                   patientBeh={patientBeh} matchingInvoices={matchingInvoices} patientDbId={patientDbId} patient={patient}
                   newBehandlungOpen={newBehandlungOpen} setNewBehandlungOpen={setNewBehandlungOpen}

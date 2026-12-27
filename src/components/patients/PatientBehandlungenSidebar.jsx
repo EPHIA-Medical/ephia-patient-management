@@ -14,7 +14,7 @@ export default function PatientBehandlungenSidebar({
   onViewConsent, onViewHV, onView,
   setViewingTreatment, setConfirmDeleteBeh,
   hasConsentRisks, getDocLabel, getDocStatus, handleDocClick,
-  onLinkDocToBehandlung, onDelete, onDownloadDoc, titleSuggestions = [], onSetPaymentStatus, hideHeader = false,
+  onLinkDocToBehandlung, onDelete, onDownloadDoc, titleSuggestions = [], onSetPaymentStatus, hideHeader = false, onStartHvFromValues,
 }) {
   // Rechnung: the payment status is a toggle (Ausstehend ⇄ Bezahlt); other documents show plain status text
   const renderStatus = (doc, status) => (status.payment && onSetPaymentStatus ? (
@@ -205,6 +205,18 @@ export default function PatientBehandlungenSidebar({
 
               {isExpanded && (
                 <div className="border-t border-gray-100">
+                  {/* Course Termin with a Richtpreis: the Honorarvereinbarung has to be signed before the treatment */}
+                  {beh.kursRef && beh.richtpreisCents > 0 && onStartHvFromValues && !behDocs.some((d) => d._hvOnly && !d._kvOnly) && embeddedHvs.length === 0 && (
+                    <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3 flex-wrap">
+                      <p className="text-sm text-gray-600">
+                        Richtpreis <span className="font-semibold text-gray-800">{(beh.richtpreisCents / 100).toFixed(2).replace(".", ",")} &euro;</span>, Pr&auml;parat wird gestellt. Vor der Behandlung braucht es eine unterschriebene Honorarvereinbarung.
+                      </p>
+                      <button type="button" className="px-3 py-1.5 text-xs font-medium rounded border border-[#DFE3EB] bg-white text-gray-700 hover:bg-gray-100"
+                        onClick={() => onStartHvFromValues({ behandlungId: beh._id, datum: beh.datum, wunschGesamt: beh.richtpreisCents / 100, preisFrei: true, treatmentType: /filler|hyaluron/i.test(beh.titel || "") ? "filler" : "botox" })}>
+                        Honorarvereinbarung vorbereiten
+                      </button>
+                    </div>
+                  )}
                   {/* Termin: the header already shows it; editing opens the form here */}
                   {editingBehId === beh._id && (
                     <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/60">
