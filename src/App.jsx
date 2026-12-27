@@ -280,6 +280,8 @@ export default function EphiaInvoice() {
   const [showAddPatient, setShowAddPatient] = useState(false);
   const EMPTY_PATIENT = { vorname: "", nachname: "", email: "", phone: "", address1: "", address2: "", country: "Deutschland", geburtsdatum: "", geschlecht: "", groesse: "", gewicht: "" };
   const [newPatientData, setNewPatientData] = useState(EMPTY_PATIENT);
+  // Id of the patient last created through the add form, so the "Neuer Termin" dialog can preselect it
+  const [createdPatientId, setCreatedPatientId] = useState(null);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [createForPatient, setCreateForPatient] = useState(null); // patient object when creating invoice from patient profile
   const [createSource, setCreateSource] = useState("patientDetail"); // "patientDetail" or "list"
@@ -4340,6 +4342,15 @@ export default function EphiaInvoice() {
             patients={patients}
             behandlungen={behandlungen}
             onCreateTermin={(patientId, termin) => handleCreateBehandlung(patientId, { ...termin, status: "planned" })}
+            onNewPatient={(typedName) => {
+              // What was typed into the search becomes the name in the form
+              const parts = String(typedName || "").trim().split(/\s+/).filter(Boolean);
+              setCreatedPatientId(null);
+              setNewPatientData({ ...EMPTY_PATIENT, vorname: parts[0] || "", nachname: parts.slice(1).join(" ") });
+              setShowAddPatient(true);
+            }}
+            newPatientId={createdPatientId}
+            patientFormOpen={showAddPatient}
             onOpenTermin={(t) => {
               const p = patients.find((x) => x.id === t.patientId);
               if (!p) return;
@@ -4620,7 +4631,7 @@ export default function EphiaInvoice() {
           />
         )}
 
-        {(pathname === "/patients" || pathname === "/") && patients.length > 0 && showAddPatient && (
+        {(pathname === "/patients" || pathname === "/" || isTerminePage) && patients.length > 0 && showAddPatient && (
           <div className="fixed inset-0 bg-black/40 z-50 overflow-y-auto" onClick={() => { setShowAddPatient(false); setNewPatientData(EMPTY_PATIENT); }} onKeyDown={(e) => { if (e.key === "Escape") { setShowAddPatient(false); setNewPatientData(EMPTY_PATIENT); } }}>
           <div className="min-h-full flex items-center justify-center p-4">
           <div role="dialog" aria-modal="true" aria-labelledby="add-patient-title" className="bg-white rounded-lg shadow-xl w-full max-w-lg overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -4706,12 +4717,15 @@ export default function EphiaInvoice() {
                       if (session && currentMEK) {
                         const patientHash = await computePatientHash(getPatientIdentifier(newPatientData), currentMEK);
                         const { ciphertext: ptCipher, iv: ptIv } = await encryptData(newPatientData, currentMEK);
-                        await fetch(`${SUPABASE_URL}/rest/v1/patients`, {
+                        const createRes = await fetch(`${SUPABASE_URL}/rest/v1/patients`, {
                           method: "POST",
                           headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Prefer": "return=representation" },
                           body: JSON.stringify({ user_id: user.id, email: patientHash, patient_hash: patientHash, data: ptCipher, iv: ptIv, encryption_version: 1 }),
                         });
-                        trackEvent("patient_created", { source: "patient_list" }, session.access_token);
+                        let newPatientId = null;
+                        try { if (createRes.ok) { const rows = await createRes.json(); newPatientId = Array.isArray(rows) ? rows[0]?.id || null : null; } } catch (e) { /* id is only needed for the preselection */ }
+                        if (newPatientId) setCreatedPatientId(newPatientId);
+                        trackEvent("patient_created", { source: isTerminePage ? "termin_dialog" : "patient_list" }, session.access_token);
                         const patientRecords = await supabaseFetchPatients(session.access_token, user.id);
                         const decryptedPatients = [];
                         for (const rec of patientRecords) {

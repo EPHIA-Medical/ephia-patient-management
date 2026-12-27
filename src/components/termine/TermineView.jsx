@@ -14,7 +14,7 @@ const addDays = (iso, n) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-export default function TermineView({ patients, behandlungen, onOpenTermin, onCreateTermin }) {
+export default function TermineView({ patients, behandlungen, onOpenTermin, onCreateTermin, onNewPatient, newPatientId, patientFormOpen }) {
   const [creating, setCreating] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [filter, setFilter] = React.useState("alle"); // "alle" | "heute" | "anstehend"
@@ -60,7 +60,7 @@ export default function TermineView({ patients, behandlungen, onOpenTermin, onCr
 
   return (
     <>
-    {creating && <NeuerTerminDialog patients={patients} onCreate={onCreateTermin} onClose={() => setCreating(false)} />}
+    {creating && <NeuerTerminDialog patients={patients} onCreate={onCreateTermin} onClose={() => setCreating(false)} onNewPatient={onNewPatient} newPatientId={newPatientId} paused={patientFormOpen} />}
     <ListCard
       left={<>
         <ListTitle>Termine</ListTitle>

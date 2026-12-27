@@ -5,11 +5,13 @@ import Spinner from "../ui/Spinner";
 // ═══════════════════ Neuer Termin ═══════════════════
 // A Termin is a planned Behandlung of one patient: pick the patient, then date, time and
 // what is planned. Saved through the same handler the patient page uses.
+// "Neue:n Patient:in anlegen" opens the app's patient form on top; the patient created there
+// comes back as `newPatientId` and is selected. `paused` is true while that form is open.
 
 const inputCls = "w-full border border-[#DFE3EB] rounded-md px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-400";
 const labelCls = "block text-xs font-medium text-gray-500 mb-1";
 
-export default function NeuerTerminDialog({ patients, onCreate, onClose }) {
+export default function NeuerTerminDialog({ patients, onCreate, onClose, onNewPatient, newPatientId, paused = false }) {
   const [query, setQuery] = React.useState("");
   const [patientId, setPatientId] = React.useState(null);
   const [datum, setDatum] = React.useState(todayLocal());
@@ -19,10 +21,17 @@ export default function NeuerTerminDialog({ patients, onCreate, onClose }) {
   const [error, setError] = React.useState("");
 
   React.useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape" && !saving) onClose(); };
+    const onKey = (e) => { if (e.key === "Escape" && !saving && !paused) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [saving, onClose]);
+  }, [saving, paused, onClose]);
+
+  // Select the patient created through the form, but not one created before this dialog opened
+  const idAtOpen = React.useRef(newPatientId);
+  React.useEffect(() => {
+    if (!newPatientId || newPatientId === idAtOpen.current) return;
+    if (patients.some((p) => p.id === newPatientId)) { setPatientId(newPatientId); setQuery(""); }
+  }, [newPatientId, patients]);
 
   const people = React.useMemo(() => patients.map((p) => {
     const d = typeof p.data === "object" && p.data !== null ? p.data : {};
@@ -49,7 +58,7 @@ export default function NeuerTerminDialog({ patients, onCreate, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-30 z-50 flex items-center justify-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}>
+    <div className="fixed inset-0 bg-black bg-opacity-30 z-50 flex items-center justify-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving && !paused) onClose(); }}>
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-md" role="dialog" aria-modal="true" aria-label="Neuer Termin">
         <div className="px-5 py-3.5 border-b border-gray-100">
           <h2 className="text-sm font-semibold text-gray-800">Neuer Termin</h2>
@@ -73,6 +82,12 @@ export default function NeuerTerminDialog({ patients, onCreate, onClose }) {
                   ))}
                   {matches.length > shown.length && <p className="px-3 py-1.5 text-xs text-gray-400">{matches.length - shown.length} weitere, bitte Suche eingrenzen.</p>}
                 </div>
+                {onNewPatient && (
+                  <button type="button" className="mt-2 flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700" onClick={() => onNewPatient(query)}>
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                    Neue:n Patient:in anlegen
+                  </button>
+                )}
               </>
             )}
           </div>
