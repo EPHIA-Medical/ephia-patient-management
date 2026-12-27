@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { nextTermine } from "../src/utils/nextTermin.js";
+
+const today = "2027-01-10";
+
+test("planned Behandlungen give the next Termin, past ones do not", () => {
+  const m = nextTermine([{ id: "p1", data: {} }, { id: "p2", data: {} }], [
+    { _patientId: "p1", datum: "2027-01-20", zeit: "09:00", titel: "Kontrolle" },
+    { _patientId: "p1", datum: "2027-01-12", zeit: "14:00", titel: "Botulinum" },
+    { _patientId: "p1", datum: "2027-01-12", zeit: "08:30", titel: "Beratung" },
+    { _patientId: "p2", datum: "2027-01-09", zeit: "10:00", titel: "war gestern" },
+  ], today);
+  assert.deepEqual(m.get("p1"), { datum: "2027-01-12", zeit: "08:30", titel: "Beratung", ort: "" });
+  assert.equal(m.has("p2"), false);
+});
+
+test("today counts, and the earlier of course day and Behandlung wins", () => {
+  const patients = [{ id: "p1", data: { kurstermine: [{ ref: "a", datum: "2027-01-11", uhrzeit: "10:00", kurs: "Grundkurs Botulinum", ort: "Berlin" }] } }];
+  assert.equal(nextTermine(patients, [{ _patientId: "p1", datum: today, zeit: "", titel: "" }], today).get("p1").datum, today);
+  assert.deepEqual(nextTermine(patients, [{ _patientId: "p1", datum: "2027-02-01", zeit: "09:00" }], today).get("p1"),
+    { datum: "2027-01-11", zeit: "10:00", titel: "Grundkurs Botulinum", ort: "Berlin" });
+});
+
+test("encrypted or empty input yields nothing", () => {
+  assert.equal(nextTermine([{ id: "p1", data: "ciphertext" }], [{ _patientId: "p1" }, { datum: "2027-02-01" }], today).size, 0);
+  assert.equal(nextTermine(undefined, undefined, today).size, 0);
+});

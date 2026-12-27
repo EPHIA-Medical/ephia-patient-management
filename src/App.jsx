@@ -4556,6 +4556,7 @@ export default function EphiaInvoice() {
           <PatientListView
             patients={patients}
             invoices={invoices}
+            behandlungen={behandlungen}
             kleinunternehmer={practice.kleinunternehmer}
             onSelectPatient={(p) => { setSelectedPatient(p); navigate(`/patients/${p.id || p._raw?.id || p.data?.id}`); }}
             onDeletePatient={(p) => setConfirmDeletePatient(p)}

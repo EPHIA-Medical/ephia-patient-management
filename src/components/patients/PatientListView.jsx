@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { fmtDate } from "../../utils/helpers";
-import { upcomingKurstermin } from "../../lib/courseSync";
+import { nextTermine } from "../../utils/nextTermin";
 import { ListCard, ListTitle, PrimaryButton, ListSearch, DeleteIconButton, ListEmpty, thCls, theadRowCls, rowCls, tdCls } from "../ui/ListCard";
 
 // ═══════════════════ Patient List View ═══════════════════
 
-export default function PatientListView({ patients, invoices, kleinunternehmer, onSelectPatient, onDeletePatient, onBack, onAddPatient }) {
+export default function PatientListView({ patients, invoices, behandlungen, kleinunternehmer, onSelectPatient, onDeletePatient, onBack, onAddPatient }) {
   const [search, setSearch] = React.useState("");
   const [sortKey, setSortKey] = React.useState("nachname");
   const [sortDir, setSortDir] = React.useState("asc");
@@ -28,6 +28,7 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
   // Safely handle both decrypted (object) and still-encrypted (string) patient data
   const now = new Date();
   const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const termine = nextTermine(patients, behandlungen, todayIso);
   const patientList = patients.map((p) => {
     const d = (typeof p.data === "object" && p.data !== null) ? p.data : {};
     const email = (d.email || "").toLowerCase();
@@ -60,7 +61,7 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
       email,
       vorname: d.vorname || "",
       nachname: d.nachname || "",
-      kurstermin: upcomingKurstermin(d, todayIso),
+      termin: termine.get(dbId) || null,
       invoiceCount: matchingInvoices.filter((inv) => !inv._hvOnly && !inv._consentForm).length,
       hvCount,
       offen: Math.round(offen * 100) / 100,
@@ -85,11 +86,11 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
     offen: (p) => p.offen,
     paidThisYear: (p) => p.paidThisYear,
     lastDate: (p) => p.lastInvoiceDate || "",
-    // Next course appointment; patients without one always sort to the end.
-    termin: (p) => (p.kurstermin ? `${p.kurstermin.datum} ${p.kurstermin.uhrzeit || ""}` : null),
+    // Next appointment from today on; patients without one always sort to the end.
+    termin: (p) => (p.termin ? `${p.termin.datum} ${p.termin.zeit}` : null),
   };
-  // The column only exists for accounts that have course patients at all.
-  const showTermin = patientList.some((p) => p.kurstermin);
+  // The column only exists once somebody has an upcoming appointment.
+  const showTermin = patientList.some((p) => p.termin);
 
   const sorted = (() => {
     if (!sortKey || !getters[sortKey] || (sortKey === "termin" && !showTermin)) return filtered;
@@ -157,9 +158,9 @@ export default function PatientListView({ patients, invoices, kleinunternehmer, 
               </td>
               {showTermin && (
                 <td className={tdCls}>
-                  {p.kurstermin ? (
-                    <span className={`text-sm whitespace-nowrap ${p.kurstermin.datum === todayIso ? "font-medium text-gray-800" : "text-gray-500"}`} title={[p.kurstermin.kurs, p.kurstermin.ort].filter(Boolean).join(", ")}>
-                      {p.kurstermin.datum === todayIso ? "Heute" : fmtDate(p.kurstermin.datum)}{p.kurstermin.uhrzeit ? `, ${p.kurstermin.uhrzeit}` : ""}
+                  {p.termin ? (
+                    <span className={`text-sm whitespace-nowrap ${p.termin.datum === todayIso ? "font-medium text-gray-800" : "text-gray-500"}`} title={[p.termin.titel, p.termin.ort].filter(Boolean).join(", ")}>
+                      {p.termin.datum === todayIso ? "Heute" : fmtDate(p.termin.datum)}{p.termin.zeit ? `, ${p.termin.zeit}` : ""}
                     </span>
                   ) : (
                     <span className="text-sm text-gray-400">–</span>
