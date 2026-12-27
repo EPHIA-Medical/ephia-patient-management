@@ -3108,6 +3108,19 @@ export default function EphiaInvoice() {
     );
   }
 
+  // ─── Kursmodus without a usable Praxis-PIN (settings not loaded, or the PIN is gone):
+  // never fall through to the app. The only way on is signing out. ───
+  if (kursPin && (!dataLoaded || !kioskPin)) {
+    return (
+      <div className="min-h-screen bg-white flex items-center justify-center p-6" style={{ fontFamily: "'Inter', 'Segoe UI', sans-serif" }}>
+        <div className="text-center">
+          <p className="text-xs text-gray-400 mb-4">{dataLoaded ? "Der Kursmodus kann nicht fortgesetzt werden. Bitte melde Dich neu an." : "Wird geladen..."}</p>
+          <button type="button" className="text-xs text-gray-400 hover:text-gray-600" onClick={handleSignOut}>Abmelden</button>
+        </div>
+      </div>
+    );
+  }
+
   // ─── Kiosk lock after a reload: nothing of the app until the Praxis-PIN is entered ───
   if (kioskLocked) {
     if (!dataLoaded || !kioskPin) {
@@ -3155,7 +3168,7 @@ export default function EphiaInvoice() {
   }
 
   // ─── Kursmodus: nothing of the app but today's Termine and the Aufklärung ───
-  if (kursPin && kioskPin) {
+  if (kursPin) {
     const backToKursList = (notice) => {
       setConsentPatient(null);
       setConsentTemplate(null);
