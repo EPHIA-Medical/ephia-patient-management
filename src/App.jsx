@@ -4502,7 +4502,10 @@ export default function EphiaInvoice() {
               if (!p) return;
               // Same key the patient page reads, so the Behandlung of the Termin is open on arrival
               if (t.behandlungId) { try { sessionStorage.setItem(`pms.expandedBeh.${t.patientId}`, t.behandlungId); } catch (e) { /* storage unavailable */ } }
-              setSelectedPatient(p);
+              // The profile expects the decrypted name and e-mail on top and the stored record under _raw.
+              // The bare record would show its e-mail column, which holds the patient hash.
+              const d = (typeof p.data === "object" && p.data) ? p.data : {};
+              setSelectedPatient({ vorname: d.vorname || "", nachname: d.nachname || "", email: d.email || "", id: p.id, _raw: p });
               navigate(`/patients/${t.patientId}`);
             }}
           />
