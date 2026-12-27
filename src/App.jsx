@@ -580,6 +580,19 @@ export default function EphiaInvoice() {
           next.push({ ...rec, data: pd });
         }
         setPatients(next);
+        // Each course booking comes with a planned Behandlung (or loses it again).
+        try {
+          const behRecords = await supabaseFetchBehandlungen(token, userId);
+          const nextBeh = [];
+          for (const rec of behRecords) {
+            let bd = rec.data;
+            if (rec.encryption_version >= 1 && rec.iv && typeof bd === "string") {
+              try { bd = await decryptData(bd, rec.iv, currentMEK); } catch (e) { continue; }
+            }
+            nextBeh.push({ ...bd, _id: rec.id, _patientId: rec.patient_id, _createdAt: rec.created_at });
+          }
+          setBehandlungen(nextBeh);
+        } catch (e) { console.warn("[course sync] reloading Behandlungen failed:", e); }
         const notice = courseSyncNotice(counts);
         if (notice && !initial) showToast(notice);
       },

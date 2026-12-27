@@ -157,6 +157,37 @@ export function upcomingKurstermin(data, todayIso) {
   return list.filter((t) => t && t.datum && t.datum >= todayIso).sort((a, b) => `${a.datum} ${a.uhrzeit}`.localeCompare(`${b.datum} ${b.uhrzeit}`))[0] || null;
 }
 
+// ── planned Behandlung per course booking ──
+
+// The Behandlung the import creates for a course day, so the Termin is ready
+// for documentation. `kursRef` is how the import finds its own entry again.
+export function courseBehandlung(termin) {
+  return { datum: termin.datum, zeit: termin.uhrzeit || "", titel: termin.behandlung || termin.kurs || "", status: "planned", kursRef: termin.ref };
+}
+
+const COURSE_BEHANDLUNG_FIELDS = ["datum", "zeit", "titel", "status", "kursRef"];
+
+// True while a Behandlung of the import is exactly as created: still planned,
+// nothing added. Only then may a cancellation delete it.
+export function isUntouchedCourseBehandlung(data) {
+  if (!data || typeof data !== "object" || !data.kursRef || data.status !== "planned") return false;
+  return Object.entries(data).every(([k, v]) => COURSE_BEHANDLUNG_FIELDS.includes(k) || isEmpty(v));
+}
+
+// A changed booking (other time, other treatment) moves the Behandlung along,
+// but only the values the practice has not changed itself. Returns the new
+// data, or null if nothing changes.
+export function updatedCourseBehandlung(data, prevTermin, termin) {
+  const before = courseBehandlung(prevTermin);
+  const after = courseBehandlung(termin);
+  const next = { ...data };
+  let changed = false;
+  for (const f of ["datum", "zeit", "titel"]) {
+    if ((data[f] || "") === before[f] && after[f] !== before[f]) { next[f] = after[f]; changed = true; }
+  }
+  return changed ? next : null;
+}
+
 // What to do with one inbox row. Pure, so the order of the rules is testable.
 //   "remove"  booking gone: delete the patient if the import made it and it is untouched
 //   "import"  new or changed content

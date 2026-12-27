@@ -74,7 +74,7 @@ export default function PatientListView({ patients, invoices, behandlungen, klei
   const filtered = search.trim()
     ? patientList.filter((p) => {
         const s = search.toLowerCase();
-        return p.vorname.toLowerCase().includes(s) || p.nachname.toLowerCase().includes(s) || p.email.toLowerCase().includes(s) || String(p.invoiceCount).includes(s) || (p.lastInvoiceDate ? fmtDate(p.lastInvoiceDate).toLowerCase().includes(s) : false);
+        return p.vorname.toLowerCase().includes(s) || p.nachname.toLowerCase().includes(s) || (p.termin?.titel || "").toLowerCase().includes(s) || p.email.toLowerCase().includes(s) || String(p.invoiceCount).includes(s) || (p.lastInvoiceDate ? fmtDate(p.lastInvoiceDate).toLowerCase().includes(s) : false);
       })
     : patientList;
 
@@ -159,9 +159,12 @@ export default function PatientListView({ patients, invoices, behandlungen, klei
               {showTermin && (
                 <td className={tdCls}>
                   {p.termin ? (
-                    <span className={`text-sm whitespace-nowrap ${p.termin.datum === todayIso ? "font-medium text-gray-800" : "text-gray-500"}`} title={[p.termin.titel, p.termin.ort].filter(Boolean).join(", ")}>
-                      {p.termin.datum === todayIso ? "Heute" : fmtDate(p.termin.datum)}{p.termin.zeit ? `, ${p.termin.zeit}` : ""}
-                    </span>
+                    <>
+                      <span className={`block text-sm whitespace-nowrap ${p.termin.datum === todayIso ? "font-medium text-gray-800" : "text-gray-500"}`}>
+                        {p.termin.datum === todayIso ? "Heute" : fmtDate(p.termin.datum)}{p.termin.zeit ? `, ${p.termin.zeit}` : ""}
+                      </span>
+                      {p.termin.titel && <span className="block text-xs text-gray-400 truncate max-w-[220px]" title={[p.termin.titel, p.termin.ort].filter(Boolean).join(", ")}>{p.termin.titel}</span>}
+                    </>
                   ) : (
                     <span className="text-sm text-gray-400">–</span>
                   )}

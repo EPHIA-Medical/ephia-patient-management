@@ -17,7 +17,7 @@ export function nextTermine(patients, behandlungen, todayIso) {
   for (const p of patients || []) {
     const d = typeof p.data === "object" && p.data !== null ? p.data : {};
     const k = upcomingKurstermin(d, todayIso);
-    if (k) offer(p.id, { datum: k.datum, zeit: k.uhrzeit || "", titel: k.kurs || "", ort: k.ort || "" });
+    if (k) offer(p.id, { datum: k.datum, zeit: k.uhrzeit || "", titel: k.behandlung || k.kurs || "", ort: k.ort || "" });
   }
   return out;
 }

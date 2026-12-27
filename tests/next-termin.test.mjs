@@ -16,10 +16,10 @@ test("planned Behandlungen give the next Termin, past ones do not", () => {
 });
 
 test("today counts, and the earlier of course day and Behandlung wins", () => {
-  const patients = [{ id: "p1", data: { kurstermine: [{ ref: "a", datum: "2027-01-11", uhrzeit: "10:00", kurs: "Grundkurs Botulinum", ort: "Berlin" }] } }];
+  const patients = [{ id: "p1", data: { kurstermine: [{ ref: "a", datum: "2027-01-11", uhrzeit: "10:00", kurs: "Grundkurs Botulinum", behandlung: "Botulinum", ort: "Berlin" }] } }];
   assert.equal(nextTermine(patients, [{ _patientId: "p1", datum: today, zeit: "", titel: "" }], today).get("p1").datum, today);
   assert.deepEqual(nextTermine(patients, [{ _patientId: "p1", datum: "2027-02-01", zeit: "09:00" }], today).get("p1"),
-    { datum: "2027-01-11", zeit: "10:00", titel: "Grundkurs Botulinum", ort: "Berlin" });
+    { datum: "2027-01-11", zeit: "10:00", titel: "Botulinum", ort: "Berlin" });
 });
 
 test("encrypted or empty input yields nothing", () => {

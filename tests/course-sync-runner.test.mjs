@@ -228,3 +228,85 @@ test("the notice names what changed", () => {
   assert.equal(courseSyncNotice({ added: 0, removed: 0 }), "");
   assert.equal(courseSyncNotice({ added: 0, merged: 1, removed: 0 }), "1 bestehende Patient:in um einen Kurstermin ergänzt");
 });
+
+// ── planned Behandlung per booking ──
+
+const behData = async (rec) => decryptData(rec.data, rec.iv, mek);
+
+test("a booking also creates an encrypted planned Behandlung with the treatment as Titel", async () => {
+  db.course_patient_inbox.push(await inboxRow("b1", payload()));
+  await run();
+  assert.equal(db.behandlungen.length, 1);
+  const rec = db.behandlungen[0];
+  assert.equal(rec.patient_id, db.patients[0].id);
+  assert.equal(rec.user_id, USER);
+  assert.equal(typeof rec.data, "string");
+  assert.ok(!rec.data.includes("Botulinum"));
+  assert.deepEqual(await behData(rec), { datum: "2027-01-12", zeit: "10:30", titel: "Botulinum", status: "planned", kursRef: "b1" });
+  await run();
+  assert.equal(db.behandlungen.length, 1);
+});
+
+test("a cancellation deletes the untouched Behandlung together with the patient", async () => {
+  db.course_patient_inbox.push(await inboxRow("b1", payload()));
+  await run();
+  Object.assign(db.course_patient_inbox[0], { revoked_at: "2027-01-02T00:00:00Z" });
+  assert.equal((await run()).removed, 1);
+  assert.equal(db.behandlungen.length, 0);
+  assert.equal(db.patients.length, 0);
+});
+
+test("a Behandlung that was worked on, or has a document, survives the cancellation and keeps the patient", async () => {
+  for (const touch of ["notiz", "status", "document"]) {
+    db.course_patient_inbox = [await inboxRow("b1", payload())];
+    db.patients = []; db.behandlungen = []; db.documents = [];
+    await run();
+    const rec = db.behandlungen[0];
+    if (touch === "document") db.documents.push({ id: "doc1", patient_id: rec.patient_id, behandlung_id: rec.id });
+    else {
+      const data = await behData(rec);
+      const { ciphertext, iv } = await encryptData(touch === "notiz" ? { ...data, notiz: "kommt später" } : { ...data, status: "done" }, mek);
+      Object.assign(rec, { data: ciphertext, iv });
+    }
+    Object.assign(db.course_patient_inbox[0], { revoked_at: "2027-01-02T00:00:00Z" });
+    assert.equal((await run()).kept, 1, touch);
+    assert.equal(db.behandlungen.length, 1, touch);
+    assert.equal(db.patients.length, 1, touch);
+  }
+});
+
+test("a changed booking moves the Behandlung, but not values the practice changed", async () => {
+  db.course_patient_inbox.push(await inboxRow("b1", payload()));
+  await run();
+  const rec = db.behandlungen[0];
+  const { ciphertext, iv } = await encryptData({ ...(await behData(rec)), titel: "Botulinum Stirn" }, mek);
+  Object.assign(rec, { data: ciphertext, iv });
+  Object.assign(db.course_patient_inbox[0], { tag: "t2", ...(await encryptInboxEntry(pair.publicKeySpki, USER, "b1", payload({ kurs: { uhrzeit: "14:00", behandlung: "Filler" } }))) });
+  assert.equal((await run()).updated, 1);
+  assert.equal(db.behandlungen.length, 1);
+  assert.deepEqual(await behData(rec), { datum: "2027-01-12", zeit: "14:00", titel: "Botulinum Stirn", status: "planned", kursRef: "b1" });
+});
+
+test("a Behandlung the practice deleted is not brought back by a changed booking", async () => {
+  db.course_patient_inbox.push(await inboxRow("b1", payload()));
+  await run();
+  db.behandlungen = [];
+  Object.assign(db.course_patient_inbox[0], { tag: "t2", ...(await encryptInboxEntry(pair.publicKeySpki, USER, "b1", payload({ kurs: { uhrzeit: "14:00" } }))) });
+  await run();
+  assert.equal(db.behandlungen.length, 0);
+});
+
+test("a booking of an existing patient gets its Behandlung too; on cancel only that goes", async () => {
+  const own = { vorname: "Testine", nachname: "Person", email: "test.person@example.com", phone: "", address1: "", address2: "", country: "Deutschland" };
+  const hash = await computePatientHash(own.email, mek);
+  const { ciphertext, iv } = await encryptData(own, mek);
+  db.patients.push({ id: "own-1", user_id: USER, patient_hash: hash, email: hash, data: ciphertext, iv, encryption_version: 1 });
+  db.behandlungen.push({ id: "own-beh", patient_id: "own-1", ...(await (async () => { const e = await encryptData({ datum: "2026-11-01", zeit: "", titel: "Eigene", status: "planned" }, mek); return { data: e.ciphertext, iv: e.iv, encryption_version: 2 }; })()) });
+  db.course_patient_inbox.push(await inboxRow("b1", payload()));
+  await run();
+  assert.equal(db.behandlungen.length, 2);
+  Object.assign(db.course_patient_inbox[0], { revoked_at: "2027-01-02T00:00:00Z" });
+  await run();
+  assert.deepEqual(db.behandlungen.map((b) => b.id), ["own-beh"]);
+  assert.equal(db.patients.length, 1);
+});

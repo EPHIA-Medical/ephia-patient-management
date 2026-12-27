@@ -11,6 +11,7 @@ import { API_URL } from "./shareApi.js";
 import { encryptData, decryptData, computePatientHash, getPatientIdentifier } from "./crypto.js";
 import {
   decryptInboxEntry, openCourseSyncPrivateKey, mergeCoursePatient, removeKurstermin, isUntouchedCoursePatient, inboxAction,
+  courseBehandlung, isUntouchedCourseBehandlung, updatedCourseBehandlung,
 } from "./courseSync.js";
 
 const POLL_MS = 30000;
@@ -48,6 +49,55 @@ async function writePatient(token, mek, id, data) {
     method: "PATCH",
     body: JSON.stringify({ data: ciphertext, iv, patient_hash: hash, email: hash, encryption_version: 1 }),
   });
+}
+
+// The Behandlung the import made for one booking: { id, data } or null.
+async function findCourseBehandlung(token, mek, patientId, ref) {
+  const rows = await api(token, `behandlungen?patient_id=eq.${pgv(patientId)}`);
+  for (const rec of rows) {
+    let data = rec.data;
+    if (rec.encryption_version >= 1 && rec.iv && typeof data === "string") {
+      try { data = await decryptData(data, rec.iv, mek); } catch (e) { continue; }
+    }
+    if (data && typeof data === "object" && data.kursRef === ref) return { id: rec.id, data };
+  }
+  return null;
+}
+
+const terminOf = (data, ref) => (data && Array.isArray(data.kurstermine) ? data.kurstermine.find((t) => t && t.ref === ref) : null) || null;
+
+// Keeps the planned Behandlung of a booking in step. `prevTermin` is the
+// course day as it was stored before this import (null on a first import).
+// A booking imported before, whose Behandlung is gone, gets none back: the
+// practice deleted it. Never fails the import; the next change retries.
+async function ensureCourseBehandlung(token, mek, userId, patientId, termin, prevTermin) {
+  try {
+    if (!termin || !termin.datum) return;
+    const found = await findCourseBehandlung(token, mek, patientId, termin.ref);
+    if (found) {
+      const next = prevTermin ? updatedCourseBehandlung(found.data, prevTermin, termin) : null;
+      if (!next) return;
+      const { ciphertext, iv } = await encryptData(next, mek);
+      await api(token, `behandlungen?id=eq.${pgv(found.id)}`, { method: "PATCH", body: JSON.stringify({ data: ciphertext, iv, encryption_version: 2 }) });
+      return;
+    }
+    if (prevTermin) return;
+    const { ciphertext, iv } = await encryptData(courseBehandlung(termin), mek);
+    await api(token, "behandlungen", { method: "POST", body: JSON.stringify({ user_id: userId, patient_id: patientId, data: ciphertext, iv, encryption_version: 2 }) });
+  } catch (e) {
+    if (e && (e.status === 401 || e.status === 403)) throw e;
+    console.error("[course sync] Behandlung for booking failed:", termin && termin.ref, e);
+  }
+}
+
+// On a cancellation: deletes the Behandlung of the booking if it is still as
+// created and no document hangs on it. Anything worked on stays.
+async function removeCourseBehandlung(token, mek, patientId, ref) {
+  const found = await findCourseBehandlung(token, mek, patientId, ref);
+  if (!found || !isUntouchedCourseBehandlung(found.data)) return;
+  const docs = await api(token, `documents?behandlung_id=eq.${pgv(found.id)}&select=id&limit=1`);
+  if (docs.length > 0) return;
+  await api(token, `behandlungen?id=eq.${pgv(found.id)}`, { method: "DELETE" });
 }
 
 async function hasServerRecords(token, patientId) {
@@ -90,6 +140,7 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
         const patient = row.patient_id ? await readPatient(token, mek, row.patient_id) : null;
         if (patient && patient.data) {
           const email = (patient.data.email || "").toLowerCase();
+          await removeCourseBehandlung(token, mek, row.patient_id, row.ref);
           const remaining = removeKurstermin(patient.data, row.ref);
           const otherDays = Array.isArray(remaining.kurstermine) && remaining.kurstermine.length > 0;
           const removable = row.created_patient
@@ -131,7 +182,9 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
         // Changed booking (other time, corrected contact data): same patient.
         const patient = await readPatient(token, mek, row.patient_id);
         if (patient && patient.data) {
-          await writePatient(token, mek, row.patient_id, mergeCoursePatient(patient.data, payload, row.ref));
+          const merged = mergeCoursePatient(patient.data, payload, row.ref);
+          await writePatient(token, mek, row.patient_id, merged);
+          await ensureCourseBehandlung(token, mek, userId, row.patient_id, terminOf(merged, row.ref), terminOf(patient.data, row.ref));
           counts.updated += 1;
         }
         // Gone: the practice deleted the patient on purpose, so it is not brought back.
@@ -153,8 +206,14 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
       if (existing.length > 0) {
         // Already a patient of this practice: add the course day, never delete on cancel.
         const patient = await readPatient(token, mek, existing[0].id);
-        if (patient && patient.data) await writePatient(token, mek, existing[0].id, mergeCoursePatient(patient.data, payload, row.ref));
-        await markImported(row, { patient_id: existing[0].id, created_patient: false });
+        if (patient && patient.data) {
+          const merged = mergeCoursePatient(patient.data, payload, row.ref);
+          await writePatient(token, mek, existing[0].id, merged);
+          await markImported(row, { patient_id: existing[0].id, created_patient: false });
+          await ensureCourseBehandlung(token, mek, userId, existing[0].id, terminOf(merged, row.ref), terminOf(patient.data, row.ref));
+        } else {
+          await markImported(row, { patient_id: existing[0].id, created_patient: false });
+        }
         counts.merged += 1;
       } else {
         const { ciphertext, iv } = await encryptData(fresh, mek);
@@ -164,6 +223,7 @@ export async function runCourseSyncOnce({ userId, token, mek, hasLocalRecords = 
           body: JSON.stringify({ user_id: userId, email: hash, patient_hash: hash, data: ciphertext, iv, encryption_version: 1 }),
         });
         await markImported(row, { patient_id: created[0].id, created_patient: true });
+        await ensureCourseBehandlung(token, mek, userId, created[0].id, terminOf(fresh, row.ref), null);
         counts.added += 1;
       }
     } catch (e) {
