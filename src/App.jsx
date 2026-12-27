@@ -3121,12 +3121,6 @@ export default function EphiaInvoice() {
         <div className="flex items-center justify-between">
           <button onClick={() => navigate("/patients")} className="hover:opacity-70 transition flex-shrink-0"><img src="/logo.svg" alt="EPHIA" style={{ height: "28px" }} className="sm:hidden" /><img src="/logo.svg" alt="EPHIA" style={{ height: "33px" }} className="hidden sm:block" /></button>
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
-            <button
-              className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${pathname === "/patients" || pathname === "/" || isPatientDetail || isCreatePage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
-              onClick={() => navigate("/patients")}
-            >
-              <span className="sm:hidden"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg></span><span className="hidden sm:inline">Patient:innen</span>
-            </button>
             {patients.length > 0 && (<button
               className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${isTerminePage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
               onClick={() => navigate("/termine")}
@@ -3134,6 +3128,12 @@ export default function EphiaInvoice() {
             >
               <span className="sm:hidden"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3M4 11h16M6 5h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2z" /></svg></span><span className="hidden sm:inline">Termine</span>
             </button>)}
+            <button
+              className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${pathname === "/patients" || pathname === "/" || isPatientDetail || isCreatePage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
+              onClick={() => navigate("/patients")}
+            >
+              <span className="sm:hidden"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg></span><span className="hidden sm:inline">Patient:innen</span>
+            </button>
             {patients.length > 0 && (<button
               className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${isListPage || isPreviewPage || isConsentPage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
               onClick={() => navigate("/rechnungen")}
