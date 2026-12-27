@@ -4146,12 +4146,12 @@ export default function EphiaInvoice() {
                 <span className="text-xs text-gray-500">Als bezahlt markieren <span className="text-gray-400">(Rechnung erscheint ohne Zahlungsaufforderung und Bankverbindung)</span></span>
               </label>
               )}
-              <div className="flex items-center justify-between">
-                <button className="px-4 py-2 text-sm rounded-lg border border-[#DFE3EB] text-gray-500 hover:bg-gray-50" onClick={() => { setAmendingId(null); setHvOnlyMode(false); setBeratungOnly(false); if (patientCreateModal) { setPatientCreateModal(null); return; } navigate("/rechnungen"); }}>
+              <div className="flex items-center justify-between gap-3">
+                <button className="px-5 py-2.5 text-sm font-medium whitespace-nowrap flex-shrink-0 rounded-lg border border-[#DFE3EB] text-gray-500 hover:bg-gray-50" onClick={() => { setAmendingId(null); setHvOnlyMode(false); setBeratungOnly(false); if (patientCreateModal) { setPatientCreateModal(null); return; } navigate("/rechnungen"); }}>
                   Abbrechen
                 </button>
                 <button
-                  className={`px-6 py-2.5 text-sm rounded-lg font-medium transition flex items-center gap-2 ${isSaving ? "bg-gray-500 cursor-not-allowed" : "bg-gray-800 hover:bg-gray-700"} text-white`}
+                  className={`px-5 py-2.5 text-sm rounded-lg font-medium whitespace-nowrap border border-transparent transition flex items-center gap-2 ${isSaving ? "bg-gray-500 cursor-not-allowed" : "bg-gray-800 hover:bg-gray-700"} text-white`}
                   onClick={handleSubmit}
                   disabled={isSaving}
                 >
