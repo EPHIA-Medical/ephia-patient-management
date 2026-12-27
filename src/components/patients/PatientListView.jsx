@@ -89,8 +89,8 @@ export default function PatientListView({ patients, invoices, behandlungen, klei
     // Next appointment from today on; patients without one always sort to the end.
     termin: (p) => (p.termin ? `${p.termin.datum} ${p.termin.zeit}` : null),
   };
-  // The column only exists once somebody has an upcoming appointment.
-  const showTermin = patientList.some((p) => p.termin);
+  // Always there: "–" simply means nothing is scheduled.
+  const showTermin = true;
 
   const sorted = (() => {
     if (!sortKey || !getters[sortKey] || (sortKey === "termin" && !showTermin)) return filtered;

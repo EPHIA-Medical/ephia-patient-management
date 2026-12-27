@@ -67,6 +67,7 @@ import ExpandableCard from "./components/patients/ExpandableCard";
 import TreatmentDocPreview from "./components/patients/TreatmentDocumentPreview";
 import PatientDetailView from "./components/patients/PatientDetailView";
 import StatisticsPage from "./components/statistics/StatisticsPage";
+import TermineView from "./components/termine/TermineView";
 import InvoiceListView from "./components/invoices/InvoiceListView";
 import NotFoundPage from "./components/ui/NotFoundPage";
 import Select from "./components/ui/Select";
@@ -146,13 +147,14 @@ export default function EphiaInvoice() {
   const isVoucherCreatePage = pathname === "/gutscheine/erstellen";
   const isVoucherPreviewPage = pathname.startsWith("/gutscheine/") && pathname.split("/")[2] && pathname.split("/")[2] !== "erstellen";
   const isStatisticsPage = pathname === "/statistik";
+  const isTerminePage = pathname === "/termine";
   const isSettingsPage = pathname === "/einstellungen" || pathname.startsWith("/einstellungen/");
   const settingsSection = isSettingsPage ? (pathname.split("/")[2] || "praxis") : null;
   const settingsTemplateId = isSettingsPage ? (pathname.split("/")[3] || null) : null;
   const isKnownRoute = pathname === "/" || pathname === "/patients" || pathname === "/erstellen"
     || pathname === "/agb" || pathname === "/impressum" || pathname === "/datenschutz" || pathname === "/avv"
     || isPatientDetail || isCreatePage || isListPage || isPreviewPage || isConsentPage
-    || isVoucherListPage || isVoucherCreatePage || isVoucherPreviewPage || isStatisticsPage || isSettingsPage;
+    || isVoucherListPage || isVoucherCreatePage || isVoucherPreviewPage || isStatisticsPage || isTerminePage || isSettingsPage;
   const activeDocId = isPreviewPage ? pathname.split("/")[2] : null;
   const activeVoucherId = isVoucherPreviewPage ? pathname.split("/")[2] : null;
   const activePatientId = isPatientDetail ? pathname.split("/")[2] : null;
@@ -3126,6 +3128,13 @@ export default function EphiaInvoice() {
               <span className="sm:hidden"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg></span><span className="hidden sm:inline">Patient:innen</span>
             </button>
             {patients.length > 0 && (<button
+              className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${isTerminePage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
+              onClick={() => navigate("/termine")}
+              aria-label="Termine"
+            >
+              <span className="sm:hidden"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3M4 11h16M6 5h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2z" /></svg></span><span className="hidden sm:inline">Termine</span>
+            </button>)}
+            {patients.length > 0 && (<button
               className={`text-xs px-2 sm:px-3 py-1.5 rounded border transition ${isListPage || isPreviewPage || isConsentPage ? "bg-gray-800 text-white border-gray-800" : "text-gray-500 hover:text-gray-700 border-[#DFE3EB] hover:bg-gray-50"}`}
               onClick={() => navigate("/rechnungen")}
             >
@@ -4317,6 +4326,22 @@ export default function EphiaInvoice() {
 
         {/* ═══ STATISTIK ═══ */}
         {isStatisticsPage && <StatisticsPage invoices={invoices} kleinunternehmer={practice.kleinunternehmer} />}
+
+        {/* ═══ TERMINE ═══ */}
+        {isTerminePage && (
+          <TermineView
+            patients={patients}
+            behandlungen={behandlungen}
+            onOpenTermin={(t) => {
+              const p = patients.find((x) => x.id === t.patientId);
+              if (!p) return;
+              // Same key the patient page reads, so the Behandlung of the Termin is open on arrival
+              if (t.behandlungId) { try { sessionStorage.setItem(`pms.expandedBeh.${t.patientId}`, t.behandlungId); } catch (e) { /* storage unavailable */ } }
+              setSelectedPatient(p);
+              navigate(`/patients/${t.patientId}`);
+            }}
+          />
+        )}
 
         {/* ═══ VOUCHER LIST ═══ */}
         {isVoucherListPage && (
