@@ -92,6 +92,12 @@ export default function TermineView({ patients, behandlungen, onOpenTermin, onCr
             </thead>
             {days.map((day) => (
               <tbody key={day.datum}>
+                {/* What is past runs backwards, so it gets its own heading; without one, December after March reads as unsorted */}
+                {pastDays.length > 0 && upcomingDays.length > 0 && day === pastDays[0] && (
+                  <tr className="border-b border-gray-100">
+                    <td colSpan={3} className="px-3 pt-6 pb-2 text-xs font-bold text-gray-800 uppercase tracking-wide">Vergangene Termine</td>
+                  </tr>
+                )}
                 <tr className="bg-gray-50/60 border-b border-gray-100">
                   <td colSpan={3} className="px-3 py-2">
                     <span className={`text-xs font-semibold ${day.datum === today ? "text-gray-800" : day.datum < today ? "text-gray-400" : "text-gray-500"}`}>{dayLabel(day.datum)}</span>
