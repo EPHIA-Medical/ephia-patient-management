@@ -41,7 +41,7 @@ import PraeparatAutocomplete from "./components/ui/PraeparatAutocomplete";
 import InfoTooltip from "./components/ui/InfoTooltip";
 import Spinner from "./components/ui/Spinner";
 import ConsentFormPreview, { ConsentFormView } from "./components/consent/ConsentFormComponents";
-import { resolveConsentTemplate, getAvailableConsentTemplates, consentTemplateLabel, practiceForDocument } from "./components/consent/consentTemplateStore";
+import { resolveConsentTemplate, signedConsentTemplate, getAvailableConsentTemplates, consentTemplateLabel, practiceForDocument } from "./components/consent/consentTemplateStore";
 import SignaturePad, { SignatureModal } from "./components/consent/SignaturePad";
 import ConsentUploadDialog from "./components/consent/ConsentUploadDialog";
 import ConsentUploadView from "./components/consent/ConsentUploadView";
@@ -69,6 +69,7 @@ import PatientDetailView from "./components/patients/PatientDetailView";
 import StatisticsPage from "./components/statistics/StatisticsPage";
 import TermineView from "./components/termine/TermineView";
 import KursmodusView from "./components/termine/KursmodusView";
+import { anamnesePrefill } from "./utils/anamnesePrefill";
 import InvoiceListView from "./components/invoices/InvoiceListView";
 import NotFoundPage from "./components/ui/NotFoundPage";
 import Select from "./components/ui/Select";
@@ -378,12 +379,14 @@ export default function EphiaInvoice() {
   const [kursPin, setKursPin] = useState(readKursmodus);
   // Earlier Aufklärungen of the patient who is about to fill in a new one, for the Anamnese pre-fill.
   // Matched by the patient's id only, never by e-mail, so answers cannot come from another person.
-  // Never in Kursmodus: there the Kursbetreuung starts the form from a list of names, and neither
-  // they nor whoever is handed the device may see a patient's earlier health answers.
+  // In Kursmodus the Kursbetreuung starts the form from a list of names, and neither they nor
+  // whoever is handed the device may see a patient's earlier health answers. There the pre-fill
+  // needs the Praxis-PIN, entered by the Ärzt:in for this one form (kursPrefillOk).
+  const [kursPrefillAsk, setKursPrefillAsk] = useState(null); // { t, tpl } while the Praxis-PIN is asked for
+  const [kursPrefillOk, setKursPrefillOk] = useState(false);
+  const consentsOfPatient = (patientDbId) => invoices.filter((inv) => inv._consentForm && !inv._deleted && inv.consentData && inv._patientDbId === patientDbId);
   const consentPatientDbId = consentPatient ? (consentPatient._raw ? consentPatient._raw.id : consentPatient.id) : null;
-  const consentHistory = consentPatientDbId && !kursPin
-    ? invoices.filter((inv) => inv._consentForm && !inv._deleted && inv.consentData && inv._patientDbId === consentPatientDbId)
-    : [];
+  const consentHistory = consentPatientDbId && (!kursPin || kursPrefillOk) ? consentsOfPatient(consentPatientDbId) : [];
   const [kursStartOpen, setKursStartOpen] = useState(false);
   const [kursStartPin, setKursStartPin] = useState("");
   const [kursExitPin, setKursExitPin] = useState(false);
@@ -401,6 +404,8 @@ export default function EphiaInvoice() {
     setKursPin("");
     setKursExitPin(false);
     setKursNotice("");
+    setKursPrefillAsk(null);
+    setKursPrefillOk(false);
   };
   const kioskFlowActive = !!(kioskPin && ((consentPatient && consentTemplate) || consentHandback));
   const kioskFlowWasActive = useRef(false);
@@ -3185,8 +3190,21 @@ export default function EphiaInvoice() {
       setConsentTemplate(null);
       setConsentHandback(null);
       setConsentHandbackPin(false);
+      setKursPrefillAsk(null);
+      setKursPrefillOk(false);
       pendingDocBehIdRef.current = null;
       setKursNotice(notice || "");
+    };
+    const startKursConsent = (t, tpl, withPrefill) => {
+      const rec = patients.find((p) => p.id === t.patientId);
+      if (!rec) return;
+      const d = typeof rec.data === "object" && rec.data !== null ? rec.data : {};
+      pendingDocBehIdRef.current = t.behandlungId || null;
+      setKursNotice("");
+      setKursPrefillAsk(null);
+      setKursPrefillOk(!!withPrefill);
+      setConsentTemplate(tpl);
+      setConsentPatient({ id: rec.id, vorname: d.vorname || "", nachname: d.nachname || "", email: d.email || "", _raw: rec });
     };
     if (consentPatient && consentTemplate && !consentHandback) {
       return (
@@ -3195,6 +3213,7 @@ export default function EphiaInvoice() {
           patient={consentPatient}
           practice={practice}
           kioskPin={kursPin}
+          previousConsents={consentHistory}
           onComplete={handleConsentComplete}
           onCancel={() => backToKursList("")}
         />
@@ -3233,15 +3252,21 @@ export default function EphiaInvoice() {
           notice={kursNotice}
           onExit={() => setKursExitPin(true)}
           onStart={(t, tpl) => {
-            const rec = patients.find((p) => p.id === t.patientId);
-            if (!rec) return;
-            const d = typeof rec.data === "object" && rec.data !== null ? rec.data : {};
-            pendingDocBehIdRef.current = t.behandlungId || null;
-            setKursNotice("");
-            setConsentTemplate(tpl);
-            setConsentPatient({ id: rec.id, vorname: d.vorname || "", nachname: d.nachname || "", email: d.email || "", _raw: rec });
+            // Earlier answers to carry over: only with the Praxis-PIN, otherwise the form starts empty
+            const hasPrefill = !!anamnesePrefill(tpl, consentsOfPatient(t.patientId), todayLocal(), signedConsentTemplate);
+            if (hasPrefill) setKursPrefillAsk({ t, tpl });
+            else startKursConsent(t, tpl, false);
           }}
         />
+        {kursPrefillAsk && (
+          <PinGate
+            pin={kioskPin}
+            subtitle="Es gibt Angaben aus einer früheren Aufklärung. Mit der Praxis-PIN werden sie im Fragebogen vorausgefüllt."
+            cancelLabel="Ohne frühere Angaben starten"
+            onSuccess={() => startKursConsent(kursPrefillAsk.t, kursPrefillAsk.tpl, true)}
+            onCancel={() => startKursConsent(kursPrefillAsk.t, kursPrefillAsk.tpl, false)}
+          />
+        )}
         {kursExitPin && (
           <PinGate
             pin={kioskPin}
