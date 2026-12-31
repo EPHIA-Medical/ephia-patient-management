@@ -20,6 +20,8 @@ import {
   getAvailableConsentTemplates, getPracticeTemplates, isBuiltinTemplate, consentTemplateLabel,
   copyTemplateForPractice, emptyPracticeTemplate, finalizePracticeTemplates, validatePracticeTemplate,
 } from "../consent/consentTemplateStore";
+import RichTextField from "./RichTextField";
+import { NACHSORGEBLATT_TYPES, standardNachsorgeblatt, isStandardNachsorgeblatt, cleanNachsorgeblaetter } from "../../utils/nachsorgeblatt";
 
 const RESTORE_WORD = "ERSETZEN";
 
@@ -29,6 +31,7 @@ export const SETTINGS_SECTIONS = [
   { id: "rechnungen", label: "Rechnungen", desc: "Umsatzsteuer, Zahlungsfrist und Fußzeile Deiner Rechnungen." },
   { id: "praeparate", label: "Präparate", desc: "Häufig verwendete Präparate mit Art, Einheit und Preis." },
   { id: "aufklaerung", label: "Aufklärungsbögen", desc: "Die Bögen, die Patient:innen vor der Behandlung lesen, beantworten und unterschreiben." },
+  { id: "nachsorge", label: "Nachsorgeblatt", desc: "Das Blatt, das Patient:innen nach der Behandlung mit nach Hause nehmen." },
   { id: "sicherheit", label: "Sicherheit", desc: "Automatischer Logout, Praxis-PIN und Passwort." },
   { id: "daten", label: "Daten & Backup", desc: "Alle Daten exportieren oder aus einem Backup wiederherstellen.", needsAccount: true },
   // Only for Dozent:innen of EPHIA courses (prop showCourseSync).
@@ -360,6 +363,7 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
     }
     const next = { ...draft, autoLogoutMinutes: autoLogoutMinutes(draft) };
     if (Array.isArray(draft.consentTemplates)) next.consentTemplates = finalizePracticeTemplates(draft.consentTemplates, getPracticeTemplates(practice));
+    next.nachsorgeblaetter = cleanNachsorgeblaetter(draft.nachsorgeblaetter);
     setSaving(true);
     try { await onSave(next); } finally { setSaving(false); }
   };
@@ -684,7 +688,47 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
     </div>
   );
 
+  // One text per kind of treatment. The field shows the standard text until the practice changes it.
+  const renderNachsorge = () => (
+    <div className="space-y-8">
+      <p className="text-sm text-gray-600">
+        Nach der Behandlung kannst Du das passende Blatt &uuml;ber &bdquo;Nachsorgeblatt&ldquo; im Abschluss der Behandlung drucken oder als PDF sichern.
+        Welches Blatt passt, richtet sich nach dem Pr&auml;parat. Praxisname, Adresse und Kontaktdaten kommen aus Deinen Praxisdaten.
+      </p>
+      {NACHSORGEBLATT_TYPES.map(({ id, label }) => {
+        const own = draft.nachsorgeblaetter?.[id];
+        const std = standardNachsorgeblatt(id, draft);
+        const isOwn = typeof own === "string" && own.replace(/<[^>]*>/g, "").trim() !== "" && !isStandardNachsorgeblatt(id, own);
+        return (
+          <div key={id}>
+            <div className="flex items-center justify-between gap-3 mb-1.5">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-gray-800">{label}</p>
+                <p className="text-xs text-gray-400">&Uuml;berschrift auf dem Blatt: {std.title}</p>
+              </div>
+              {isOwn ? (
+                <button type="button" className="px-3 py-1.5 text-xs rounded-lg bg-gray-50 text-gray-700 hover:bg-gray-100 transition whitespace-nowrap" onClick={() => set({ nachsorgeblaetter: { ...(draft.nachsorgeblaetter || {}), [id]: "" } })}>
+                  Auf Standardtext zur&uuml;cksetzen
+                </button>
+              ) : (
+                <span className="text-xs text-gray-400 whitespace-nowrap">Standardtext</span>
+              )}
+            </div>
+            <RichTextField
+              key={id}
+              value={isOwn ? own : std.html}
+              minHeight={220}
+              onChange={(html) => set({ nachsorgeblaetter: { ...(draft.nachsorgeblaetter || {}), [id]: html } })}
+            />
+          </div>
+        );
+      })}
+      <p className="text-xs text-gray-400">Der Standardtext richtet sich nach der Anrede in den Praxisdaten. Ein eigener Text bleibt so, wie Du ihn schreibst.</p>
+    </div>
+  );
+
   const renderers = {
+    nachsorge: renderNachsorge,
     praxis: renderPraxis, kontakt: renderKontakt, rechnungen: renderRechnungen, praeparate: renderPraeparate,
     aufklaerung: () => (templateId ? renderTemplateEditor() : renderTemplateList()),
     sicherheit: renderSicherheit, daten: renderDaten,

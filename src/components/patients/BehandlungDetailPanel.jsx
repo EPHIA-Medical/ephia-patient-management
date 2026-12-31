@@ -19,6 +19,7 @@ import { ZUSCHLAEGE } from "../../constants";
 import { isGuide, treatmentPoints } from "../../utils/markers";
 import TreatmentPhotos from "./TreatmentPhotos";
 import DocHistory from "./DocHistory";
+import NachsorgeblattDialog from "../nachsorge/NachsorgeblattDialog";
 
 export default function BehandlungDetailPanel({
   viewingTreatment, setViewingTreatment,
@@ -52,6 +53,7 @@ export default function BehandlungDetailPanel({
 
   // Quick-invoice modal states (local to this component)
   const [quickInvoiceOpen, setQuickInvoiceOpen] = useState(false);
+  const [nachsorgeblattOpen, setNachsorgeblattOpen] = useState(false);
   const [quickInvoiceNummer, setQuickInvoiceNummer] = useState("");
   const [quickInvoiceWunschStr, setQuickInvoiceWunschStr] = useState("");
   const [quickInvoicePreisStr, setQuickInvoicePreisStr] = useState("");
@@ -671,6 +673,9 @@ export default function BehandlungDetailPanel({
                     ))}
                   </div>
                   <p className="text-xs text-gray-500 mt-1">Ausgew&auml;hlte Punkte stehen auf der Behandlungsdokumentation, auch ohne Abschluss.</p>
+                  <button type="button" className="mt-2.5 px-3 py-1.5 text-xs font-medium rounded border border-[#DFE3EB] text-gray-700 hover:bg-gray-50 transition" onClick={() => setNachsorgeblattOpen(true)}>
+                    Nachsorgeblatt &ouml;ffnen
+                  </button>
                 </div>
                 <div>
                   <span className={lblCls}>Kontrolltermin <span className="normal-case tracking-normal font-normal">(optional)</span></span>
@@ -841,6 +846,15 @@ export default function BehandlungDetailPanel({
             </div>
           </div>
         </div>
+
+        {nachsorgeblattOpen && (
+          <NachsorgeblattDialog
+            practice={practice}
+            praeparate={praepTotals.map((t) => ({ name: t.name || praep }))}
+            datum={td.behandlungsDatum}
+            onClose={() => setNachsorgeblattOpen(false)}
+          />
+        )}
 
         {/* Quick-Invoice Modal */}
         {quickInvoiceOpen && (() => {
