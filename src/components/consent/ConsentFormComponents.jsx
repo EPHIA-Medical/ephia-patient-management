@@ -1,11 +1,13 @@
 import React, { useState, useRef, useEffect } from "react";
-import { fmtDate, fmtPhone } from "../../utils/helpers";
+import { fmtDate, fmtPhone, todayLocal } from "../../utils/helpers";
+import { anamnesePrefill, prefillRecord } from "../../utils/anamnesePrefill";
+import { resolveConsentTemplate } from "./consentTemplateStore";
 import SignaturePad from "./SignaturePad";
 import PinGate from "./PinGate";
 import Select from "../ui/Select";
 // ═══════════════════ Consent Form Components ═══════════════════
 
-export function ConsentFormView({ template, patient, practice, onComplete, onCancel, kioskPin }) {
+export function ConsentFormView({ template, patient, practice, onComplete, onCancel, kioskPin, previousConsents = [] }) {
   const scrollRef = React.useRef(null);
   const [scrollProgress, setScrollProgress] = React.useState(0);
   const [hasScrolledToEnd, setHasScrolledToEnd] = React.useState(false);
@@ -30,7 +32,10 @@ export function ConsentFormView({ template, patient, practice, onComplete, onCan
   allQ.forEach(q => { initAnswers[q.id] = null; initAnswers[q.id + "_text"] = ""; });
   // For q13 sub-question
   initAnswers["q13_komplikationen"] = null; initAnswers["q13_komplikationen_text"] = "";
-  const [answers, setAnswers] = React.useState(initAnswers);
+  // Returning patient: the answers of their last signed Aufklärung are set, except what has to be
+  // asked again at every visit (utils/anamnesePrefill.js). Worked out once, when the form opens.
+  const [prefill] = React.useState(() => anamnesePrefill(template, previousConsents, todayLocal(), (cd) => resolveConsentTemplate(cd, practice)));
+  const [answers, setAnswers] = React.useState({ ...initAnswers, ...(prefill?.answers || {}) });
   const [doctorNotes, setDoctorNotes] = React.useState("");
   // Templates with regionOptions (Dermalfiller) let the doctor tick the planned regions and name the substance
   const regionOptions = Array.isArray(template.regionOptions) ? template.regionOptions : null;
@@ -100,6 +105,7 @@ export function ConsentFormView({ template, patient, practice, onComplete, onCan
       templateId: template.id,
       templateVersion: template.version,
       answers: { geburtsdatum, groesse, gewicht, geschlecht, ...answers },
+      anamnesePrefill: prefillRecord(prefill, answers),
       doctorNotes,
       treatmentDate,
       ort,
@@ -117,6 +123,7 @@ export function ConsentFormView({ template, patient, practice, onComplete, onCan
       templateId: template.id,
       templateVersion: template.version,
       answers: { geburtsdatum, groesse, gewicht, geschlecht, ...answers },
+      anamnesePrefill: prefillRecord(prefill, answers),
       doctorNotes,
       treatmentDate,
       ort,
@@ -196,10 +203,16 @@ export function ConsentFormView({ template, patient, practice, onComplete, onCan
         <div className="border-t border-[#DFE3EB] pt-4 md:pt-6">
           <h3 className="text-sm md:text-base font-bold text-teal-700 mb-3">Fragebogen (Anamnese)</h3>
           <p className="text-xs md:text-sm text-gray-500 mb-4">Bitte beantworten Sie die folgenden Fragen sorgfältig, damit wir etwaigen Risiken besser vorbeugen können.</p>
+          {prefill && (
+            <div className="mb-4 px-3 py-2.5 md:px-4 md:py-3 rounded-lg bg-blue-50 text-xs md:text-sm text-blue-900">
+              <p className="font-medium">Ihre Angaben vom {fmtDate(prefill.fromDay)} sind vorausgefüllt.</p>
+              <p className="mt-0.5">Bitte prüfen Sie jede Antwort und ändern Sie, was nicht mehr stimmt. Einzelne Fragen sind leer, weil wir sie bei jedem Termin neu stellen.</p>
+            </div>
+          )}
 
           {/* Demographics */}
           <div className="grid grid-cols-3 md:grid-cols-4 gap-3 md:gap-4 mb-4 md:mb-6">
-            <div data-field="geburtsdatum" className="col-span-3 md:col-span-1"><label className={`text-xs md:text-sm mb-1 block ${validationErrors.has("geburtsdatum") ? "text-red-500 font-medium" : "text-gray-500"}`}>Geburtsdatum</label><input type="date" className={inputCls + (validationErrors.has("geburtsdatum") ? " border-red-400 ring-1 ring-red-400" : "")} value={geburtsdatum} onChange={e => { setGeburtsdatum(e.target.value); setValidationErrors(prev => { const n = new Set(prev); n.delete("geburtsdatum"); return n; }); }} /></div>
+            <div data-field="geburtsdatum" className="col-span-3 md:col-span-1 min-w-0"><label className={`text-xs md:text-sm mb-1 block ${validationErrors.has("geburtsdatum") ? "text-red-500 font-medium" : "text-gray-500"}`}>Geburtsdatum</label><input type="date" className={inputCls + " block min-w-0 max-w-full min-h-[2.5rem] md:min-h-[2.875rem] bg-white text-left" + (validationErrors.has("geburtsdatum") ? " border-red-400 ring-1 ring-red-400" : "")} style={{ WebkitAppearance: "none", appearance: "none", colorScheme: "light" }} value={geburtsdatum} onChange={e => { setGeburtsdatum(e.target.value); setValidationErrors(prev => { const n = new Set(prev); n.delete("geburtsdatum"); return n; }); }} /></div>
             <div data-field="geschlecht"><label className={`text-xs md:text-sm mb-1 block ${validationErrors.has("geschlecht") ? "text-red-500 font-medium" : "text-gray-500"}`}>Geschlecht</label>
               <Select className={inputCls + (validationErrors.has("geschlecht") ? " border-red-400 ring-1 ring-red-400" : "")} value={geschlecht} onChange={e => { setGeschlecht(e.target.value); setValidationErrors(prev => { const n = new Set(prev); n.delete("geschlecht"); return n; }); }}>
                 <option value="">–</option><option value="w">Weiblich</option><option value="m">Männlich</option><option value="d">Divers</option>
@@ -562,6 +575,11 @@ export default function ConsentFormPreview({ template, consentData, patient, pra
         <div>Größe: <strong>{a.groesse || "–"}</strong> cm</div>
         <div>Gewicht: <strong>{a.gewicht || "–"}</strong> kg</div>
       </div>
+      {consentData.anamnesePrefill?.fromDay && !consentData.refused && (
+        <div style={{ fontSize: "9px", color: "#555", marginBottom: "8px" }}>
+          Die Antworten auf {consentData.anamnesePrefill.questionIds?.length === 1 ? "1 Frage" : `${consentData.anamnesePrefill.questionIds?.length || 0} Fragen`} waren aus dem Aufklärungsbogen vom {fmtDate(consentData.anamnesePrefill.fromDay)} vorausgefüllt und wurden vor der Unterschrift geprüft.
+        </div>
+      )}
       <table style={{ width: "100%", fontSize: "9.5px", borderCollapse: "collapse" }}>
         <thead>
           <tr>

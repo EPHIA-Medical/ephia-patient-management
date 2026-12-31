@@ -363,6 +363,12 @@ export default function EphiaInvoice() {
   // Kiosk lock: while the full-page consent flow is active, force the route back to
   // /aufklaerung/neu so the browser back button can't drop patients into the app.
   const consentKioskActive = !!(consentPatient && consentTemplate && patientCreateModal !== "aufklaerung");
+  // Earlier Aufklärungen of the patient who is about to fill in a new one, for the Anamnese pre-fill.
+  // Matched by the patient's id only, never by e-mail, so answers cannot come from another person.
+  const consentPatientDbId = consentPatient ? (consentPatient._raw ? consentPatient._raw.id : consentPatient.id) : null;
+  const consentHistory = consentPatientDbId
+    ? invoices.filter((inv) => inv._consentForm && !inv._deleted && inv.consentData && inv._patientDbId === consentPatientDbId)
+    : [];
   useEffect(() => {
     if (consentKioskActive && !isConsentPage && !consentCompletingRef.current) {
       navigate("/aufklaerung/neu");
@@ -3187,6 +3193,7 @@ export default function EphiaInvoice() {
           patient={consentPatient}
           practice={practice}
           kioskPin={kursPin}
+          previousConsents={consentHistory}
           onComplete={handleConsentComplete}
           onCancel={() => backToKursList("")}
         />
@@ -3528,6 +3535,7 @@ export default function EphiaInvoice() {
           patient={consentPatient}
           practice={practice}
           kioskPin={kioskPin}
+          previousConsents={consentHistory}
           onComplete={handleConsentComplete}
           onCancel={() => { setConsentPatient(null); setConsentTemplate(null); navigate(`/patients/${consentPatient?.id || selectedPatient?.id}`); }}
         />
@@ -3541,6 +3549,7 @@ export default function EphiaInvoice() {
                 patient={consentPatient}
                 practice={practice}
                 kioskPin={kioskPin}
+                previousConsents={consentHistory}
                 onComplete={handleConsentComplete}
                 onCancel={() => { setPatientCreateModal(null); setConsentPatient(null); setConsentTemplate(null); }}
                 isModal
