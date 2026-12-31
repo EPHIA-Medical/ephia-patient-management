@@ -5,7 +5,7 @@ import * as hooks from "./_resolve-hooks.mjs";
 
 registerHooks(hooks);
 const { buildLineItems, calcWeightedForGesamt } = await import("../src/utils/helpers.js");
-const { checkHvForInvoice, hvZuschlaege, isWeekendDate, defaultZuschlaegeFromHv, maxGesamtAgreed, exceedsAgreedRates } = await import("../src/utils/hvRules.js");
+const { checkHvForInvoice, hvZuschlaege, isWeekendDate, defaultZuschlaegeFromHv, maxGesamtAgreed, exceedsAgreedRates, zuschlagDNeedsFeiertag, hvConfirmsFeiertag } = await import("../src/utils/hvRules.js");
 
 // EPHIA course Termin: Präparat provided (0 €), Kleinunternehmer, Richtpreis 99 €
 const itemsFor = (gesamt, zuschlaege) => buildLineItems("Relfydess", 65, 0, zuschlaege, [],
@@ -73,4 +73,22 @@ test("without a preferred amount the search still lands within the agreed rates"
 test("an amount already within the agreed rates is returned unchanged", () => {
   const hv = signedHv([]);
   assert.equal(maxGesamtAgreed((g) => itemsFor(g, []), 99, hv), 99);
+});
+
+test("Zuschlag D on a known day that is not Sa/So needs the Feiertag confirmation", () => {
+  assert.equal(zuschlagDNeedsFeiertag(["D"], THURSDAY), true);
+  assert.equal(zuschlagDNeedsFeiertag(["A", "D"], THURSDAY), true);
+  assert.equal(zuschlagDNeedsFeiertag(["D"], SATURDAY), false);
+  assert.equal(zuschlagDNeedsFeiertag(["A"], THURSDAY), false);
+  assert.equal(zuschlagDNeedsFeiertag(["D"], ""), false);
+  assert.equal(zuschlagDNeedsFeiertag(undefined, THURSDAY), false);
+});
+
+test("a Feiertag confirmed in the HV carries Zuschlag D into the Rechnung for that day only", () => {
+  const hv = { ...signedHv(["D"]), zuschlagDFeiertag: true, invoiceMeta: { datum: THURSDAY } };
+  assert.equal(hvConfirmsFeiertag(hv, THURSDAY), true);
+  assert.deepEqual(defaultZuschlaegeFromHv(hv, THURSDAY), ["D"]);
+  assert.equal(hvConfirmsFeiertag(hv, "2027-01-04"), false);
+  assert.deepEqual(defaultZuschlaegeFromHv(hv, "2027-01-04"), []);
+  assert.equal(hvConfirmsFeiertag(signedHv(["D"]), THURSDAY), false);
 });

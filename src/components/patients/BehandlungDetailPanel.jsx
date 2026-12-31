@@ -14,7 +14,7 @@ import { VectorSummary, VectorLegend } from "../treatment/vectors";
 import TreatmentMap from "../treatment/TreatmentMap";
 import { ChartFigure } from "../treatment/ChartFigure";
 import { CHARTS, markerView, usedViews } from "../treatment/charts";
-import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvAgreesRates, BEGRUENDUNG_THRESHOLD, hvProblemText, hvZuschlaege, isWeekendDate, defaultZuschlaegeFromHv, maxGesamtAgreed } from "../../utils/hvRules";
+import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvAgreesRates, BEGRUENDUNG_THRESHOLD, hvProblemText, hvZuschlaege, isWeekendDate, defaultZuschlaegeFromHv, maxGesamtAgreed, hvConfirmsFeiertag } from "../../utils/hvRules";
 import { ZUSCHLAEGE } from "../../constants";
 import { isGuide, treatmentPoints } from "../../utils/markers";
 import TreatmentPhotos from "./TreatmentPhotos";
@@ -867,7 +867,7 @@ export default function BehandlungDetailPanel({
           const zuschlagBetrag = (c) => { const z = zuschlagOf(c); return z ? calcGoaBetrag(z.punkte, 1.0) : 0; };
           const fmtEur = (n) => n.toFixed(2).replace(".", ",");
           const omittedZ = hvZ.filter((c) => !qZ.includes(c));
-          const werktagD = hvZ.includes("D") && !!td.behandlungsDatum && !isWeekendDate(td.behandlungsDatum);
+          const werktagD = hvZ.includes("D") && !!td.behandlungsDatum && !isWeekendDate(td.behandlungsDatum) && !hvConfirmsFeiertag(signedHvBefore, td.behandlungsDatum);
 
           const defaultItems = buildLineItems(praep, qMl, qPreisProMl, qZ, sachkosten, null, qEinh);
           const defaultNetto = defaultItems.reduce((s, it) => s + it.betrag, 0);
