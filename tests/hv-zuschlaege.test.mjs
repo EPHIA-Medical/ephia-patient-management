@@ -5,7 +5,7 @@ import * as hooks from "./_resolve-hooks.mjs";
 
 registerHooks(hooks);
 const { buildLineItems, calcWeightedForGesamt } = await import("../src/utils/helpers.js");
-const { checkHvForInvoice, hvZuschlaege, isWeekendDate, defaultZuschlaegeFromHv, maxGesamtAgreed, exceedsAgreedRates, zuschlagDNeedsFeiertag, hvConfirmsFeiertag } = await import("../src/utils/hvRules.js");
+const { checkHvForInvoice, hvZuschlaege, isWeekendDate, maxGesamtAgreed, exceedsAgreedRates, zuschlagDOnWeekday } = await import("../src/utils/hvRules.js");
 
 // EPHIA course Termin: Präparat provided (0 €), Kleinunternehmer, Richtpreis 99 €
 const itemsFor = (gesamt, zuschlaege) => buildLineItems("Relfydess", 65, 0, zuschlaege, [],
@@ -33,12 +33,6 @@ test("Saturday and Sunday count as weekend, other days and empty dates do not", 
   assert.equal(isWeekendDate(THURSDAY), false);
   assert.equal(isWeekendDate(""), false);
   assert.equal(isWeekendDate(null), false);
-});
-
-test("Zuschlag D is taken over on a weekend only, the others always", () => {
-  assert.deepEqual(defaultZuschlaegeFromHv(signedHv(["A", "D"]), SATURDAY), ["A", "D"]);
-  assert.deepEqual(defaultZuschlaegeFromHv(signedHv(["A", "D"]), THURSDAY), ["A"]);
-  assert.deepEqual(defaultZuschlaegeFromHv(signedHv(["D"]), THURSDAY), []);
 });
 
 test("without the HV's Zuschlag the same total needs higher rates than agreed", () => {
@@ -75,20 +69,16 @@ test("an amount already within the agreed rates is returned unchanged", () => {
   assert.equal(maxGesamtAgreed((g) => itemsFor(g, []), 99, hv), 99);
 });
 
-test("Zuschlag D on a known day that is not Sa/So needs the Feiertag confirmation", () => {
-  assert.equal(zuschlagDNeedsFeiertag(["D"], THURSDAY), true);
-  assert.equal(zuschlagDNeedsFeiertag(["A", "D"], THURSDAY), true);
-  assert.equal(zuschlagDNeedsFeiertag(["D"], SATURDAY), false);
-  assert.equal(zuschlagDNeedsFeiertag(["A"], THURSDAY), false);
-  assert.equal(zuschlagDNeedsFeiertag(["D"], ""), false);
-  assert.equal(zuschlagDNeedsFeiertag(undefined, THURSDAY), false);
+test("Zuschlag D on a known day that is not Sa/So is pointed out", () => {
+  assert.equal(zuschlagDOnWeekday(["D"], THURSDAY), true);
+  assert.equal(zuschlagDOnWeekday(["A", "D"], THURSDAY), true);
+  assert.equal(zuschlagDOnWeekday(["D"], SATURDAY), false);
+  assert.equal(zuschlagDOnWeekday(["A"], THURSDAY), false);
+  assert.equal(zuschlagDOnWeekday(["D"], ""), false);
+  assert.equal(zuschlagDOnWeekday(undefined, THURSDAY), false);
 });
 
-test("a Feiertag confirmed in the HV carries Zuschlag D into the Rechnung for that day only", () => {
-  const hv = { ...signedHv(["D"]), zuschlagDFeiertag: true, invoiceMeta: { datum: THURSDAY } };
-  assert.equal(hvConfirmsFeiertag(hv, THURSDAY), true);
-  assert.deepEqual(defaultZuschlaegeFromHv(hv, THURSDAY), ["D"]);
-  assert.equal(hvConfirmsFeiertag(hv, "2027-01-04"), false);
-  assert.deepEqual(defaultZuschlaegeFromHv(hv, "2027-01-04"), []);
-  assert.equal(hvConfirmsFeiertag(signedHv(["D"]), THURSDAY), false);
+test("billed as agreed, an HV with Zuschlag D is covered on a weekday too", () => {
+  const hv = signedHv(["D"]);
+  assert.equal(checkHvForInvoice(hv, THURSDAY, itemsFor(99, hvZuschlaege(hv))).ok, true);
 });

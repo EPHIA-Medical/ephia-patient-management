@@ -78,19 +78,9 @@ export function isWeekendDate(iso) {
   return day === 0 || day === 6;
 }
 
-// What the Schnellrechnung starts with: every Zuschlag of the HV, Zuschlag D (Sa, So & Feiertage)
-// only when the Behandlung is on a Saturday or Sunday. On another day the doctor ticks it for a Feiertag.
-export function defaultZuschlaegeFromHv(hv, treatmentDate) {
-  return hvZuschlaege(hv).filter((code) => code !== "D" || isWeekendDate(treatmentDate) || hvConfirmsFeiertag(hv, treatmentDate));
-}
-
-// The HV form asks for a confirmation when Zuschlag D is chosen for a day that is not a Saturday
-// or Sunday. It holds for the day the HV names as the day of the Behandlung.
-export const hvConfirmsFeiertag = (hv, treatmentDate) =>
-  !!(hv && hv.zuschlagDFeiertag && treatmentDate && hv.invoiceMeta?.datum === treatmentDate);
-
-// Zuschlag D on a known day that is not a Saturday or Sunday: only for a Feiertag, which the doctor confirms
-export const zuschlagDNeedsFeiertag = (selectedZuschlaege, treatmentDate) =>
+// Zuschlag D (Sa, So & Feiertage) on a known day that is not a Saturday or Sunday. The app only
+// points it out: Feiertage differ by Bundesland, and whether the Zuschlag applies is the doctor's call.
+export const zuschlagDOnWeekday = (selectedZuschlaege, treatmentDate) =>
   (selectedZuschlaege || []).includes("D") && !!treatmentDate && !isWeekendDate(treatmentDate);
 
 // Highest Gesamtbetrag (cent precision) that stays within the rates agreed in the HV.

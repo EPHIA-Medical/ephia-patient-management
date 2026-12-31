@@ -14,7 +14,7 @@ import { VectorSummary, VectorLegend } from "../treatment/vectors";
 import TreatmentMap from "../treatment/TreatmentMap";
 import { ChartFigure } from "../treatment/ChartFigure";
 import { CHARTS, markerView, usedViews } from "../treatment/charts";
-import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvAgreesRates, BEGRUENDUNG_THRESHOLD, hvProblemText, hvZuschlaege, isWeekendDate, defaultZuschlaegeFromHv, maxGesamtAgreed, hvConfirmsFeiertag } from "../../utils/hvRules";
+import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvAgreesRates, BEGRUENDUNG_THRESHOLD, hvProblemText, hvZuschlaege, zuschlagDOnWeekday, maxGesamtAgreed } from "../../utils/hvRules";
 import { ZUSCHLAEGE } from "../../constants";
 import { isGuide, treatmentPoints } from "../../utils/markers";
 import TreatmentPhotos from "./TreatmentPhotos";
@@ -179,8 +179,8 @@ export default function BehandlungDetailPanel({
     setQuickInvoiceBegruendung("");
     setQuickInvoiceHvVerzicht(false);
     setQuickInvoiceHvExternDatum("");
-    // Zuschlag D only on a Saturday or Sunday; on another day it is ticked by hand for a Feiertag
-    setQuickInvoiceZuschlaege(defaultZuschlaegeFromHv(signedHvBefore, td.behandlungsDatum));
+    // Billed as agreed in the HV; the doctor can untick one
+    setQuickInvoiceZuschlaege(hvZuschlaege(signedHvBefore));
     setQuickInvoiceOpen(true);
   };
 
@@ -867,7 +867,7 @@ export default function BehandlungDetailPanel({
           const zuschlagBetrag = (c) => { const z = zuschlagOf(c); return z ? calcGoaBetrag(z.punkte, 1.0) : 0; };
           const fmtEur = (n) => n.toFixed(2).replace(".", ",");
           const omittedZ = hvZ.filter((c) => !qZ.includes(c));
-          const werktagD = hvZ.includes("D") && !!td.behandlungsDatum && !isWeekendDate(td.behandlungsDatum) && !hvConfirmsFeiertag(signedHvBefore, td.behandlungsDatum);
+          const werktagD = zuschlagDOnWeekday(qZ, td.behandlungsDatum);
 
           const defaultItems = buildLineItems(praep, qMl, qPreisProMl, qZ, sachkosten, null, qEinh);
           const defaultNetto = defaultItems.reduce((s, it) => s + it.betrag, 0);
@@ -992,7 +992,7 @@ export default function BehandlungDetailPanel({
                           </label>
                         ))}
                         {werktagD && (
-                          <p className="text-xs text-amber-700 mt-0.5">Der Behandlungstag ({fmtDate(td.behandlungsDatum)}) ist kein Samstag oder Sonntag. Zuschlag D gilt nur an Samstagen, Sonn- und Feiertagen. Setze den Haken nur, wenn der Tag ein Feiertag ist.</p>
+                          <p className="text-xs text-amber-700 mt-0.5">Der Behandlungstag ({fmtDate(td.behandlungsDatum)}) ist kein Samstag oder Sonntag. Zuschlag D gilt nur an Samstagen, Sonn- und Feiertagen.</p>
                         )}
                       </div>
                     )}

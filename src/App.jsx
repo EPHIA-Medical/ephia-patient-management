@@ -73,7 +73,7 @@ import InvoiceListView from "./components/invoices/InvoiceListView";
 import NotFoundPage from "./components/ui/NotFoundPage";
 import Select from "./components/ui/Select";
 import Modal from "./components/ui/Modal";
-import { HV_THRESHOLD, HV_LAYOUT, hvLayoutOf, hvDocLabel, isKostenvoranschlag, maxSteigerung, checkHvForInvoice, hvAgreesRates, hvProblemText, maxGesamtWithin, hvSignedDate, HV_WAIVER_TEXT, HV_WAIVER_VERSION, zuschlagDNeedsFeiertag } from "./utils/hvRules";
+import { HV_THRESHOLD, HV_LAYOUT, hvLayoutOf, hvDocLabel, isKostenvoranschlag, maxSteigerung, checkHvForInvoice, hvAgreesRates, hvProblemText, maxGesamtWithin, hvSignedDate, HV_WAIVER_TEXT, HV_WAIVER_VERSION, zuschlagDOnWeekday } from "./utils/hvRules";
 import { recordHvWaiver } from "./lib/supabase/hvWaivers";
 
 // Rechnung/HV form: a page of its own, or the shared modal on the patient page
@@ -219,8 +219,6 @@ export default function EphiaInvoice() {
 
   // Zuschläge
   const [selectedZuschlaege, setSelectedZuschlaege] = useState([]);
-  // Zuschlag D on a day that is not Sa/So: the doctor confirms that it is a Feiertag
-  const [zuschlagDFeiertag, setZuschlagDFeiertag] = useState(false);
 
   // Sachkosten
   const [sachkosten, setSachkosten] = useState([]);
@@ -1380,7 +1378,7 @@ export default function EphiaInvoice() {
   const legacyEmbeddedHv = !!(amendingInv && !amendingInv._fromHvId && amendingInv.hasHV);
   // In the HV the date field is the day of the Behandlung; a Rechnung has its own Behandlungsdatum
   const zuschlagDatum = hvOnlyMode ? invoiceMeta.datum : formTreatmentDate;
-  const zuschlagDWerktag = zuschlagDNeedsFeiertag(selectedZuschlaege, zuschlagDatum);
+  const zuschlagDWerktag = zuschlagDOnWeekday(selectedZuschlaege, zuschlagDatum);
   const formAboveHv = !hvOnlyMode && maxSteigerung(liveItems) > HV_THRESHOLD;
   const formHvCheck = formAboveHv && !legacyEmbeddedHv
     ? checkHvForInvoice(fromHvId ? invoices.find((i) => i.id === fromHvId) : null, formTreatmentDate, liveItems)
@@ -1406,7 +1404,6 @@ export default function EphiaInvoice() {
 
   // Zuschlag toggle
   const toggleZuschlag = (code) => {
-    if (code === "D") { setZuschlagDFeiertag(false); clearError("zuschlagD"); }
     setSelectedZuschlaege((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
     );
@@ -1440,7 +1437,6 @@ export default function EphiaInvoice() {
     // § 12 Abs. 3 GOÄ: above 2,3-fach the invoice needs the doctor's own Begründung
     if (!hvOnlyMode && needsBegruendung && !begruendung.trim()) errors.begruendung = true;
     if (hvBlocked) errors.hvRequired = true;
-    if (zuschlagDWerktag && !zuschlagDFeiertag) errors.zuschlagD = true;
     if (!isBeratungOnly) {
       if (!praeparat.trim()) errors.praeparat = true;
       if (ml <= 0) errors.ml = true;
@@ -1700,7 +1696,6 @@ export default function EphiaInvoice() {
       useBeratungLang,
       begruendung: needsBegruendung ? begruendung.trim() : "",
       selectedZuschlaege: [...selectedZuschlaege],
-      zuschlagDFeiertag: (zuschlagDWerktag && zuschlagDFeiertag) || undefined,
       sachkosten: hvOnlyMode ? [] : sachkosten.map((sk) => ({ ...sk })),
       treatmentDoc: (!isBeratungOnly && treatmentMarkers.length > 0) ? { markers: serializeMarkers(treatmentMarkers), behandlungsDatum: hvOnlyMode ? invoiceMeta.datum : formTreatmentDate, praeparat, einheit: docEinheit, charge: charge.trim(), facePhoto: treatmentFacePhoto || "" } : null,
       paymentStatus: hvOnlyMode ? "ausstehend" : (markAsPaid ? "bezahlt" : "ausstehend"),
@@ -1890,7 +1885,6 @@ export default function EphiaInvoice() {
     setAmpullenpreisStr("");
     setTreatmentType("botox"); setInfiltrationCode("267"); setAnaesthesieCode(""); setSpritzenGroesse("1 ml"); setCharge("");
     setSelectedZuschlaege([]);
-    setZuschlagDFeiertag(false);
     setSachkosten([]);
     setWunschGesamtStr(""); setUseBeratungLang(false);
 
@@ -1918,7 +1912,6 @@ export default function EphiaInvoice() {
     setAmpullenpreisStr("");
     setTreatmentType("botox"); setInfiltrationCode("267"); setAnaesthesieCode(""); setSpritzenGroesse("1 ml"); setCharge("");
     setSelectedZuschlaege([]);
-    setZuschlagDFeiertag(false);
     setSachkosten([]);
     setWunschGesamtStr(""); setUseBeratungLang(false);
     setTreatmentMarkers([]);
@@ -1949,7 +1942,6 @@ export default function EphiaInvoice() {
     setAmpullenpreisStr("");
     setTreatmentType("botox"); setInfiltrationCode("267"); setAnaesthesieCode(""); setSpritzenGroesse("1 ml"); setCharge("");
     setSelectedZuschlaege([]);
-    setZuschlagDFeiertag(false);
     setSachkosten([]);
     setWunschGesamtStr(""); setUseBeratungLang(false);
     setTreatmentMarkers([]);
@@ -2028,7 +2020,6 @@ export default function EphiaInvoice() {
     setAmpullenpreisStr("");
     setTreatmentType("botox"); setInfiltrationCode("267"); setAnaesthesieCode(""); setSpritzenGroesse("1 ml"); setCharge("");
     setSelectedZuschlaege([]);
-    setZuschlagDFeiertag(false);
     setSachkosten([]);
     setWunschGesamtStr(""); setUseBeratungLang(false);
     setTreatmentMarkers([]);
@@ -2071,7 +2062,6 @@ export default function EphiaInvoice() {
     setGanzeAmpulle(!!inv.ganzeAmpulle);
     setAmpullenpreisStr(inv.ampullenpreisStr || (inv.ampullenpreis != null ? toDE(inv.ampullenpreis) : ""));
     setSelectedZuschlaege(inv.selectedZuschlaege || []);
-    setZuschlagDFeiertag(!!inv.zuschlagDFeiertag);
     setSachkosten(inv.sachkosten || []);
     setWunschGesamtStr(inv.wunschGesamtStr || inv.wunschNettoStr || ""); setUseBeratungLang(inv.useBeratungLang || false); setBegruendung(inv.begruendung || "");
     if (inv.treatmentDoc && inv.treatmentDoc.markers) {
@@ -3738,7 +3728,6 @@ export default function EphiaInvoice() {
                 setGanzeAmpulle(!!hv.ganzeAmpulle);
                 setAmpullenpreisStr(hv.ampullenpreisStr || (hv.ampullenpreis != null ? hv.ampullenpreis.toFixed(2).replace(".", ",") : ""));
                 setSelectedZuschlaege(hv.selectedZuschlaege || []);
-                setZuschlagDFeiertag(!!hv.zuschlagDFeiertag);
                 setWunschGesamtStr(hv.wunschGesamtStr || "");
                 setUseBeratungLang(hv.useBeratungLang || false);
                 setBegruendung(hv.begruendung || "");
@@ -4189,16 +4178,9 @@ export default function EphiaInvoice() {
                 })}
               </div>
               {zuschlagDWerktag && (
-                <div className={`mt-3 px-3 py-2 rounded-lg border text-xs ${validationErrors.zuschlagD ? "bg-red-50 border-red-300 text-red-700" : "bg-amber-50 border-amber-200 text-amber-800"}`}>
-                  <p>Der Behandlungstag ({fmtDate(zuschlagDatum)}) ist kein Samstag oder Sonntag. Zuschlag D gilt nur an Samstagen, Sonn- und Feiertagen.</p>
-                  <label className="mt-1.5 flex items-start gap-2 cursor-pointer">
-                    <span className="flex items-center h-4 flex-shrink-0">
-                      <input id="field-zuschlagD" type="checkbox" className="m-0 w-3.5 h-3.5 rounded" checked={zuschlagDFeiertag} onChange={(e) => { setZuschlagDFeiertag(e.target.checked); clearError("zuschlagD"); }} />
-                    </span>
-                    <span className="leading-4">Der Behandlungstag ist ein gesetzlicher Feiertag.</span>
-                  </label>
-                  {validationErrors.zuschlagD && <p className="mt-1.5 font-medium">Best&auml;tige den Feiertag oder w&auml;hle Zuschlag D ab.</p>}
-                </div>
+                <p className="mt-3 px-3 py-2 rounded-lg border text-xs bg-amber-50 border-amber-200 text-amber-800">
+                  Der Behandlungstag ({fmtDate(zuschlagDatum)}) ist kein Samstag oder Sonntag. Zuschlag D gilt nur an Samstagen, Sonn- und Feiertagen.
+                </p>
               )}
             </div>
 
