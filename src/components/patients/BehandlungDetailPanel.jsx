@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { fmtDate, todayLocal, parseDE, toDE, evalAmount, buildLineItems, calcWeightedForGesamt, calcGesamt, calcGoaBetrag, fmtUnits, nextInvoiceNumber, fmtBetrag } from "../../utils/helpers";
 import { MarkerDot, serializeMarkers, fmtNum } from "../treatment/markerUtils";
 import { getPraeparate, praeparatTotals, praepMengeStr, praepLetter, markerPraepIdx, emptyPraeparat, withPraeparate, praeparateSummary, storedPreisStr as savedPreisStr } from "../../utils/praeparate";
-import { NACHSORGE } from "../../utils/nachsorge";
+import { nachsorgeOptions, nachsorgeProgress } from "../../utils/nachsorge";
 import { patientBetragStr, patientBetragRechenweg } from "../../utils/patientBetrag";
 import PatientBetragField from "./PatientBetragField";
 import { treatmentDateOf } from "../../utils/copySources";
@@ -312,7 +312,7 @@ export default function BehandlungDetailPanel({
   const toggleNachsorge = (k) => { if (!locked) saveTd({ nachsorge: nachsorge.includes(k) ? nachsorge.filter((x) => x !== k) : [...nachsorge, k] }); };
   const vtLabel = (VERTRAEGLICHKEIT.find(([k]) => k === td.vertraeglichkeit) || [])[1];
   const plusDays = (iso, n) => { const d = new Date((iso || todayLocal()) + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
-  const closeSummary = [vtLabel || "Verträglichkeit offen", `Nachsorge ${nachsorge.length}/${NACHSORGE.length}`, td.kontrollDatum ? `Kontrolle ${fmtDate(td.kontrollDatum)}` : null].filter(Boolean).join(" · ");
+  const closeSummary = [vtLabel || "Verträglichkeit offen", `Nachsorge ${nachsorgeProgress(td)}`, td.kontrollDatum ? `Kontrolle ${fmtDate(td.kontrollDatum)}` : null].filter(Boolean).join(" · ");
   const nachtraege = td.nachtraege || [];
 
   // Documents of the same Behandlung, earlier treatments of this patient
@@ -663,7 +663,7 @@ export default function BehandlungDetailPanel({
                 <div>
                   {lbl("Nachsorge besprochen", false)}
                   <div className="mt-1.5 space-y-1">
-                    {NACHSORGE.map(([k, label]) => (
+                    {nachsorgeOptions(td).map(([k, label]) => (
                       <label key={k} className={`flex items-start gap-2.5 text-sm text-gray-700 py-0.5 ${locked ? "" : "cursor-pointer"}`}>
                         <input type="checkbox" className="mt-0.5 w-4 h-4 rounded" checked={nachsorge.includes(k)} disabled={locked} onChange={() => toggleNachsorge(k)} />
                         {label}

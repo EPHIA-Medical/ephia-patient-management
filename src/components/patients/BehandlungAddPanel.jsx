@@ -9,6 +9,7 @@ import { serializeMarkers } from "../treatment/markerUtils";
 import { emptyPraeparat, getPraeparate, praepLetter, praeparatTotals, storedPreisStr, withPraeparate } from "../../utils/praeparate";
 import Select from "../ui/Select";
 import { hvDocLabel } from "../../utils/hvRules";
+import { nachsorgeOptions } from "../../utils/nachsorge";
 
 export default function BehandlungAddPanel({
   patient, email, rawData, patientDbId, matchingInvoices, rechnungsInvoices, copySourceDocs = [], practice,
@@ -54,6 +55,12 @@ export default function BehandlungAddPanel({
   const [patientHinweis, setPatientHinweis] = React.useState(editingTreatmentInv?.treatmentDoc?.patientHinweis || "");
   const [patientBetrag, setPatientBetrag] = React.useState(editingTreatmentInv?.treatmentDoc?.patientBetrag || "");
   const [patientBetragModus, setPatientBetragModus] = React.useState(editingTreatmentInv?.treatmentDoc?.patientBetragModus || "");
+
+  // Nachsorge points, the same list as in "Abschluss" of the Behandlung and the same field, so
+  // they are ticked once, while documenting. Not after the record was closed.
+  const [nachsorge, setNachsorge] = React.useState(editingTreatmentInv?.treatmentDoc?.nachsorge || []);
+  const nachsorgeLocked = !!editingTreatmentInv?.treatmentDoc?.abgeschlossenAm;
+  const toggleNachsorge = (k) => setNachsorge((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
 
   const docLabel = (d) => {
     const iso = d.treatmentDoc?.behandlungsDatum || d.invoiceMeta?.datum || "";
@@ -271,6 +278,22 @@ export default function BehandlungAddPanel({
         )}
       </section>
 
+      {/* Nachsorge */}
+      {!nachsorgeLocked && (
+        <section className="py-5 border-t border-gray-100">
+          {sectionTitle("Nachsorge besprochen", <span className="text-xs text-gray-400">optional</span>)}
+          <div className="space-y-1">
+            {nachsorgeOptions({ nachsorge }).map(([k, label]) => (
+              <label key={k} className="flex items-start gap-2.5 text-sm text-gray-700 py-0.5 cursor-pointer">
+                <input type="checkbox" className="mt-0.5 w-4 h-4 rounded" checked={nachsorge.includes(k)} onChange={() => toggleNachsorge(k)} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-gray-500 mt-1.5">Ausgew&auml;hlte Punkte stehen auf der Behandlungsdokumentation.</p>
+        </section>
+      )}
+
       {newTreatmentDate && (() => {
         const saveTreatment = (openQuickInvoice) => {
           const base = {
@@ -281,6 +304,7 @@ export default function BehandlungAddPanel({
             patientBetrag: patientBetrag.trim() || "",
             patientBetragModus,
             facePhoto: newTreatmentFacePhoto || "",
+            ...(nachsorgeLocked ? {} : { nachsorge }),
           };
           const treatmentData = withPraeparate(base, praeparate);
           let savedEntry = null;
