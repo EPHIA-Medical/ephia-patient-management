@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { fmtDate } from "../../utils/helpers";
 import { nextTermine } from "../../utils/nextTermin";
+import { nameInitial, initialsInOrder } from "../../utils/patientLetters";
 import { ListCard, ListTitle, PrimaryButton, ListSearch, DeleteIconButton, ListEmpty, thCls, theadRowCls, rowCls, tdCls } from "../ui/ListCard";
 
 // ═══════════════════ Patient List View ═══════════════════
@@ -108,6 +109,16 @@ export default function PatientListView({ patients, invoices, behandlungen, klei
     });
   })();
 
+  // Sorted by name, the list is divided by initial letter and gets a bar to jump to one.
+  const letterKey = sortKey === "nachname" || sortKey === "vorname" ? sortKey : null;
+  const letters = letterKey ? initialsInOrder(sorted.map((p) => p[letterKey])) : [];
+  const showLetters = letters.length > 1;
+  const tableRef = React.useRef(null);
+  const jumpTo = (letter) => {
+    const row = tableRef.current?.querySelector(`[data-letter="${letter}"]`);
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const header = (children) => (
     <ListCard
       left={<ListTitle>Patient:innen</ListTitle>}
@@ -134,7 +145,18 @@ export default function PatientListView({ patients, invoices, behandlungen, klei
     sorted.length === 0 ? (
       <ListEmpty title="Keine Treffer." />
     ) : (
-      <div className="overflow-x-auto">
+      <>
+      {showLetters && (
+        <div className="flex flex-wrap gap-1 px-3 sm:px-5 py-2.5 border-b border-gray-100" aria-label="Zu einem Buchstaben springen">
+          {letters.map((l) => (
+            <button key={l} type="button" onClick={() => jumpTo(l)} title={`Zu ${l} springen`}
+              className="min-w-[1.75rem] h-7 px-1.5 text-xs font-medium rounded text-gray-600 bg-gray-100 hover:bg-gray-200 transition">
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="overflow-x-auto" ref={tableRef}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
           <tr className={theadRowCls}>
@@ -150,8 +172,17 @@ export default function PatientListView({ patients, invoices, behandlungen, klei
           </tr>
         </thead>
         <tbody>
-          {sorted.map((p) => (
-            <tr key={p._raw.id || p.email} className={rowCls} onClick={() => onSelectPatient(p)}>
+          {sorted.map((p, i) => {
+            const letter = showLetters ? nameInitial(p[letterKey]) : null;
+            const newGroup = showLetters && (i === 0 || nameInitial(sorted[i - 1][letterKey]) !== letter);
+            return (
+            <React.Fragment key={p._raw.id || p.email}>
+            {newGroup && (
+              <tr data-letter={letter} className="bg-gray-50/60 border-b border-gray-100" style={{ scrollMarginTop: "5rem" }}>
+                <td colSpan={9} className="px-3 py-1.5 text-xs font-semibold text-gray-500">{letter}</td>
+              </tr>
+            )}
+            <tr className={rowCls} onClick={() => onSelectPatient(p)}>
               <td className={tdCls}><span className="text-sm text-gray-700">{p.vorname}</span></td>
               <td className={tdCls}>
                 <span className="text-sm font-medium text-gray-700">{p.nachname}</span>
@@ -181,10 +212,13 @@ export default function PatientListView({ patients, invoices, behandlungen, klei
                 </div>
               </td>
             </tr>
-          ))}
+            </React.Fragment>
+            );
+          })}
         </tbody>
       </table>
       </div>
+      </>
     )
   );
 }
