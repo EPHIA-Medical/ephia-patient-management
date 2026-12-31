@@ -5020,7 +5020,7 @@ export default function EphiaInvoice() {
                 await syncBehandlungToDoc(updated, previous?.treatmentDoc?.behandlungsDatum);
               }
             }}
-            onQuickInvoice={async ({ treatment, nummer, wunschGesamt, customS, lineItems, gesamt, hasHV, fromHvId: qFromHvId, hvExternSignedOn: qHvSignedOn, begruendung: qBegruendung, hvVerzicht: qHvVerzicht, praeparat: qPraep, einheit: qEinh, ml: qMl, preisProMl: qPpm, sachkosten: qSachkosten, attachTreatmentPdf: qAttachTreatment }) => {
+            onQuickInvoice={async ({ treatment, nummer, wunschGesamt, customS, lineItems, gesamt, hasHV, fromHvId: qFromHvId, hvExternSignedOn: qHvSignedOn, begruendung: qBegruendung, hvVerzicht: qHvVerzicht, praeparat: qPraep, einheit: qEinh, ml: qMl, preisProMl: qPpm, sachkosten: qSachkosten, selectedZuschlaege: qZuschlaege, attachTreatmentPdf: qAttachTreatment }) => {
               if (qHvVerzicht && session) {
                 // Proof that the § 2 GOÄ notice was confirmed; without it the Rechnung is not created
                 try {
@@ -5051,7 +5051,7 @@ export default function EphiaInvoice() {
                   preisProMl: qPpm,
                   preisProMlStr: String(qPpm).replace(".", ","),
                   wunschGesamtStr: String(wunschGesamt).replace(".", ","),
-                  selectedZuschlaege: [],
+                  selectedZuschlaege: qZuschlaege || [],
                   sachkosten: qSachkosten || [],
                   treatmentDoc: treatment.treatmentDoc || null,
                   attachTreatmentPdf: !!qAttachTreatment,

@@ -48,11 +48,56 @@ export function checkHvForInvoice(hv, treatmentDate, invoiceItems) {
   if (!signedOn) return { ok: false, reason: "unsigned" };
   if (treatmentDate && signedOn > treatmentDate) return { ok: false, reason: "signed_after", signedOn };
   // The invoice must not bill a higher rate than agreed for the same GOÄ-Ziffer
-  const agreed = new Map((hv.lineItems || []).filter((it) => it.steigerung != null).map((it) => [it.goaCode, it.steigerung]));
-  const exceeds = (invoiceItems || []).some((it) => it.steigerung != null && it.steigerung > HV_THRESHOLD
-    && (!agreed.has(it.goaCode) || it.steigerung > agreed.get(it.goaCode) + 0.005));
-  if (exceeds) return { ok: false, reason: "exceeds", signedOn };
+  if (exceedsAgreedRates(hv, invoiceItems)) return { ok: false, reason: "exceeds", signedOn };
   return { ok: true, signedOn };
+}
+
+// Does the invoice bill a rate above 3,5-fach that is higher than the one agreed for the same GOÄ-Ziffer?
+export function exceedsAgreedRates(hv, invoiceItems) {
+  const agreed = new Map(((hv && hv.lineItems) || []).filter((it) => it.steigerung != null).map((it) => [it.goaCode, it.steigerung]));
+  return (invoiceItems || []).some((it) => it.steigerung != null && it.steigerung > HV_THRESHOLD
+    && (!agreed.has(it.goaCode) || it.steigerung > agreed.get(it.goaCode) + 0.005));
+}
+
+// ── Zuschläge of the HV in the Schnellrechnung ──
+// An HV with a Zuschlag (GOÄ Abschnitt B, A to D) takes that fixed amount off the total before
+// the Steigerungssätze are worked out. A Rechnung for the same total without the Zuschlag would
+// need higher rates than agreed, so the Schnellrechnung takes the HV's Zuschläge over.
+
+// Codes of the Zuschläge agreed in the HV
+export function hvZuschlaege(hv) {
+  if (!hv) return [];
+  if (Array.isArray(hv.selectedZuschlaege) && hv.selectedZuschlaege.length) return [...new Set(hv.selectedZuschlaege)];
+  return [...new Set((hv.lineItems || []).filter((it) => it.isZuschlag && it.goaCode).map((it) => it.goaCode))];
+}
+
+// Saturday or Sunday (YYYY-MM-DD). Feiertage differ by Bundesland and are not known here.
+export function isWeekendDate(iso) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return false;
+  const day = new Date(iso.slice(0, 10) + "T12:00:00").getDay();
+  return day === 0 || day === 6;
+}
+
+// What the Schnellrechnung starts with: every Zuschlag of the HV, Zuschlag D (Sa, So & Feiertage)
+// only when the Behandlung is on a Saturday or Sunday. On another day the doctor ticks it for a Feiertag.
+export function defaultZuschlaegeFromHv(hv, treatmentDate) {
+  return hvZuschlaege(hv).filter((code) => code !== "D" || isWeekendDate(treatmentDate));
+}
+
+// Highest Gesamtbetrag (cent precision) that stays within the rates agreed in the HV.
+// `preferred` is tried first: the total minus the Zuschläge left out lands on the agreed rates exactly.
+export function maxGesamtAgreed(itemsFor, upperBound, hv, preferred) {
+  const ok = (g) => g > 0 && !exceedsAgreedRates(hv, itemsFor(g));
+  if (preferred > 0 && preferred <= upperBound && ok(preferred)) return preferred;
+  let lo = 0, hi = Math.max(0, upperBound);
+  if (ok(hi)) return hi;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) lo = mid; else hi = mid;
+  }
+  let best = Math.floor(lo * 100) / 100;
+  for (let i = 0; i < 20 && best > 0 && !ok(best); i++) best = Math.round((best - 0.01) * 100) / 100;
+  return best;
 }
 
 // § 12 Abs. 3 GOÄ: above 2,3-fach the Rechnung needs a Begründung. Rates agreed in a valid HV

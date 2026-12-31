@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { fmtDate, todayLocal, parseDE, toDE, evalAmount, buildLineItems, calcWeightedForGesamt, calcGesamt, fmtUnits, nextInvoiceNumber, fmtBetrag } from "../../utils/helpers";
+import { fmtDate, todayLocal, parseDE, toDE, evalAmount, buildLineItems, calcWeightedForGesamt, calcGesamt, calcGoaBetrag, fmtUnits, nextInvoiceNumber, fmtBetrag } from "../../utils/helpers";
 import { MarkerDot, serializeMarkers, fmtNum } from "../treatment/markerUtils";
 import { getPraeparate, praeparatTotals, praepMengeStr, praepLetter, markerPraepIdx, emptyPraeparat, withPraeparate, praeparateSummary, storedPreisStr as savedPreisStr } from "../../utils/praeparate";
 import { NACHSORGE } from "../../utils/nachsorge";
@@ -14,7 +14,8 @@ import { VectorSummary, VectorLegend } from "../treatment/vectors";
 import TreatmentMap from "../treatment/TreatmentMap";
 import { ChartFigure } from "../treatment/ChartFigure";
 import { CHARTS, markerView, usedViews } from "../treatment/charts";
-import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvAgreesRates, BEGRUENDUNG_THRESHOLD, hvProblemText } from "../../utils/hvRules";
+import { HV_THRESHOLD, maxGesamtWithin, HV_WAIVER_TEXT, hvSignedDate, checkHvForInvoice, hvAgreesRates, BEGRUENDUNG_THRESHOLD, hvProblemText, hvZuschlaege, isWeekendDate, defaultZuschlaegeFromHv, maxGesamtAgreed } from "../../utils/hvRules";
+import { ZUSCHLAEGE } from "../../constants";
 import { isGuide, treatmentPoints } from "../../utils/markers";
 import TreatmentPhotos from "./TreatmentPhotos";
 import DocHistory from "./DocHistory";
@@ -58,6 +59,8 @@ export default function BehandlungDetailPanel({
   const [quickInvoiceSaving, setQuickInvoiceSaving] = useState(false);
   const [quickInvoiceBegruendung, setQuickInvoiceBegruendung] = useState("");
   const [quickInvoiceHvVerzicht, setQuickInvoiceHvVerzicht] = useState(false);
+  // Zuschläge taken over from the signed HV of this Termin (codes A to D)
+  const [quickInvoiceZuschlaege, setQuickInvoiceZuschlaege] = useState([]);
   // Date the HV outside EPHIA was signed (must be on or before the Behandlung, § 2 Abs. 2 GOÄ)
   const [quickInvoiceHvExternDatum, setQuickInvoiceHvExternDatum] = useState("");
 
@@ -176,6 +179,8 @@ export default function BehandlungDetailPanel({
     setQuickInvoiceBegruendung("");
     setQuickInvoiceHvVerzicht(false);
     setQuickInvoiceHvExternDatum("");
+    // Zuschlag D only on a Saturday or Sunday; on another day it is ticked by hand for a Feiertag
+    setQuickInvoiceZuschlaege(defaultZuschlaegeFromHv(signedHvBefore, td.behandlungsDatum));
     setQuickInvoiceOpen(true);
   };
 
@@ -855,15 +860,24 @@ export default function BehandlungDetailPanel({
             .map((t) => ({ description: `${fmtNum(t.units)}${t.einheit} ${t.name || `Präparat ${t.letter}`}`, betragStr: toDE(Math.round(t.units * extraPrice(t) * 100) / 100) }));
           const extrasValid = extraT.every((t) => extraPrice(t) > 0);
 
-          const defaultItems = buildLineItems(praep, qMl, qPreisProMl, [], sachkosten, null, qEinh);
+          // Zuschläge of the signed HV: without them the same total would need higher rates than agreed
+          const hvZ = hvZuschlaege(signedHvBefore);
+          const qZ = hvZ.filter((c) => quickInvoiceZuschlaege.includes(c));
+          const zuschlagOf = (c) => ZUSCHLAEGE.find((z) => z.code === c);
+          const zuschlagBetrag = (c) => { const z = zuschlagOf(c); return z ? calcGoaBetrag(z.punkte, 1.0) : 0; };
+          const fmtEur = (n) => n.toFixed(2).replace(".", ",");
+          const omittedZ = hvZ.filter((c) => !qZ.includes(c));
+          const werktagD = hvZ.includes("D") && !!td.behandlungsDatum && !isWeekendDate(td.behandlungsDatum);
+
+          const defaultItems = buildLineItems(praep, qMl, qPreisProMl, qZ, sachkosten, null, qEinh);
           const defaultNetto = defaultItems.reduce((s, it) => s + it.betrag, 0);
           const defaultGesamt = noMwst ? defaultNetto : Math.round((defaultNetto * 1.19) * 100) / 100;
 
           const wunschVal = parseDE(quickInvoiceWunschStr);
           const defaultStr = qPreisProMl > 0 ? defaultGesamt.toFixed(2).replace(".", ",") : "";
           const effectiveWunsch = quickInvoiceWunschStr ? wunschVal : (qPreisProMl > 0 ? defaultGesamt : 0);
-          const customS = quickInvoiceWunschStr && wunschVal > 0 ? calcWeightedForGesamt(wunschVal, qMl, qPreisProMl, [], sachkosten, noMwst, false) : null;
-          const lineItems = effectiveWunsch > 0 ? buildLineItems(praep, qMl, qPreisProMl, [], sachkosten, customS, qEinh, false) : [];
+          const customS = quickInvoiceWunschStr && wunschVal > 0 ? calcWeightedForGesamt(wunschVal, qMl, qPreisProMl, qZ, sachkosten, noMwst, false) : null;
+          const lineItems = effectiveWunsch > 0 ? buildLineItems(praep, qMl, qPreisProMl, qZ, sachkosten, customS, qEinh, false) : [];
           const gesamt = effectiveWunsch > 0 ? calcGesamt(lineItems, kleinunternehmer, false, qiIsMedical) : 0;
           const effectiveMax = customS != null ? Math.max(customS.s1, customS.s5, customS.s267) : 3.5;
           const materialkosten = Math.round((qMl * qPreisProMl + sachkosten.reduce((s, sk) => s + parseDE(sk.betragStr), 0)) * 100) / 100;
@@ -874,14 +888,21 @@ export default function BehandlungDetailPanel({
           // § 2 Abs. 2 GOÄ: above 3,5-fach only with an HV signed before the treatment.
           // The Schnellrechnung cannot create one, so it stops at 3,5-fach.
           const aboveHv = itemMax > HV_THRESHOLD;
+          const itemsForGesamt = (g) => buildLineItems(praep, qMl, qPreisProMl, qZ, sachkosten, calcWeightedForGesamt(g, qMl, qPreisProMl, qZ, sachkosten, noMwst, false), qEinh, false);
           const maxOhneHv = aboveHv
-            ? maxGesamtWithin((g) => buildLineItems(praep, qMl, qPreisProMl, [], sachkosten, calcWeightedForGesamt(g, qMl, qPreisProMl, [], sachkosten, noMwst, false), qEinh, false), effectiveWunsch)
+            ? maxGesamtWithin((g) => itemsForGesamt(g), effectiveWunsch)
             : null;
           // Shown from the start, not only once the amount is too high
           const maxOhneHvAlways = !fillerPraep && qPreisProMl > 0 && extrasValid ? maxOhneHvFor(qPreisProMl, sachkosten) : null;
           // A signed HV of this Termin covers rates above 3,5-fach up to the agreed ones
           const hvCheck = aboveHv && hvForCheck ? checkHvForInvoice(hvForCheck, td.behandlungsDatum, lineItems) : null;
           const hvCovers = !!hvCheck?.ok;
+          // Rates above the agreed ones although the HV is signed: the highest total the HV still covers.
+          // With a Zuschlag left out that is the total minus the Zuschlag.
+          const omittedBrutto = omittedZ.reduce((sum, c) => sum + zuschlagBetrag(c), 0) * (noMwst ? 1 : 1.19);
+          const maxMitHv = hvCheck?.reason === "exceeds"
+            ? maxGesamtAgreed(itemsForGesamt, effectiveWunsch, hvForCheck, omittedZ.length ? Math.round((effectiveWunsch - omittedBrutto) * 100) / 100 : 0)
+            : null;
           // Not asked for where a signed HV of this Termin already covers the rates
           const hvAgrees = itemMax > BEGRUENDUNG_THRESHOLD && hvAgreesRates(hvForCheck, td.behandlungsDatum, lineItems);
           const needsBegruendung = itemMax > BEGRUENDUNG_THRESHOLD && !hvAgrees && (!aboveHv || hvCovers);
@@ -954,6 +975,27 @@ export default function BehandlungDetailPanel({
                       </div>
                     ))}
                     {qPreisProMl > 0 && extrasValid && <p className="text-xs text-gray-400 -mt-1">Materialkosten: {materialkosten.toFixed(2).replace(".", ",")} &euro;{multiPraep ? " (alle Präparate)" : ""}</p>}
+                    {hvZ.length > 0 && (
+                      <div>
+                        <p className="text-xs font-medium text-gray-500 mb-1">Zuschl&auml;ge aus der Honorarvereinbarung</p>
+                        {hvZ.map((c) => (
+                          <label key={c} className="flex items-start gap-2 text-xs text-gray-700 cursor-pointer mb-1">
+                            <span className="flex items-center h-4 flex-shrink-0">
+                              <input
+                                type="checkbox"
+                                className="m-0 w-3.5 h-3.5 rounded"
+                                checked={qZ.includes(c)}
+                                onChange={(e) => setQuickInvoiceZuschlaege(e.target.checked ? [...qZ, c] : qZ.filter((x) => x !== c))}
+                              />
+                            </span>
+                            <span className="leading-4">{zuschlagOf(c)?.label || `Zuschlag ${c}`} &middot; {fmtEur(zuschlagBetrag(c))} &euro;</span>
+                          </label>
+                        ))}
+                        {werktagD && (
+                          <p className="text-xs text-amber-700 mt-0.5">Der Behandlungstag ({fmtDate(td.behandlungsDatum)}) ist kein Samstag oder Sonntag. Zuschlag D gilt nur an Samstagen, Sonn- und Feiertagen. Setze den Haken nur, wenn der Tag ein Feiertag ist.</p>
+                        )}
+                      </div>
+                    )}
                     <div>
                       <label className="block text-xs font-medium text-gray-500 mb-0.5">Gesamtbetrag (&euro;)</label>
                       <input
@@ -982,7 +1024,15 @@ export default function BehandlungDetailPanel({
                           {aboveHv && !hvCovers && (
                             <div className={`mt-1.5 px-2.5 py-1.5 border rounded text-xs ${quickInvoiceHvVerzicht && externDatumOk ? "bg-gray-50 border-[#DFE3EB] text-gray-700" : "bg-amber-50 border-amber-200 text-amber-800"}`}>
                               {hvCheck && hvCheck.reason !== "missing" && <p className="mb-1.5 font-medium">{hvProblemText(hvCheck, td.behandlungsDatum)}</p>}
-                              &Uuml;ber 3,5-fach nur mit einer Honorarvereinbarung, die vor der Behandlung unterschrieben wurde (&sect; 2 Abs. 2 GO&Auml;). Erstelle die Rechnung dann &uuml;ber &bdquo;+ Rechnung&ldquo; aus der HV.
+                              {hvCheck?.reason === "exceeds" && omittedZ.length > 0 && (
+                                <p className="mb-1.5">Die Honorarvereinbarung enth&auml;lt {omittedZ.map((c) => `Zuschlag ${c} (${fmtEur(zuschlagBetrag(c))} €)`).join(" und ")}, {omittedZ.length > 1 ? "die hier nicht berechnet werden" : "der hier nicht berechnet wird"}. Beim gleichen Gesamtbetrag ergeben sich dadurch h&ouml;here Steigerungss&auml;tze als vereinbart.</p>
+                              )}
+                              {maxMitHv > 0 && (
+                                <button type="button" className="block font-medium underline hover:no-underline text-left" onClick={() => setQuickInvoiceWunschStr(maxMitHv.toFixed(2).replace(".", ","))}>
+                                  Gesamtbetrag auf {maxMitHv.toFixed(2).replace(".", ",")} &euro; setzen (vereinbarte S&auml;tze)
+                                </button>
+                              )}
+                              {hvCheck?.reason !== "exceeds" && <>&Uuml;ber 3,5-fach nur mit einer Honorarvereinbarung, die vor der Behandlung unterschrieben wurde (&sect; 2 Abs. 2 GO&Auml;). Erstelle die Rechnung dann &uuml;ber &bdquo;+ Rechnung&ldquo; aus der HV.</>}
                               {onStartHvFromValues && !hvForCheck && (
                                 <>
                                   <button
@@ -1002,7 +1052,7 @@ export default function BehandlungDetailPanel({
                                   )}
                                 </>
                               )}
-                              {maxOhneHv > 0 && (
+                              {maxOhneHv > 0 && !(maxMitHv > 0) && (
                                 <button type="button" className="block mt-1 font-medium underline hover:no-underline" onClick={() => setQuickInvoiceWunschStr(maxOhneHv.toFixed(2).replace(".", ","))}>
                                   Gesamtbetrag auf {maxOhneHv.toFixed(2).replace(".", ",")} &euro; setzen (h&ouml;chstens 3,5-fach)
                                 </button>
@@ -1081,6 +1131,7 @@ export default function BehandlungDetailPanel({
                           ml: qMl,
                           preisProMl: qPreisProMl,
                           sachkosten,
+                          selectedZuschlaege: qZ,
                         });
                         setQuickInvoiceOpen(false);
                       } catch (e) {
