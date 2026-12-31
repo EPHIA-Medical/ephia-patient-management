@@ -75,6 +75,16 @@ export function resolveConsentTemplate(consentData, practice) {
   return CONSENT_TEMPLATES[0];
 }
 
+// The template a consent form was signed with, only where its wording is certain: the frozen
+// snapshot, or the built-in of exactly that id and version. Unlike resolveConsentTemplate this
+// never falls back to another template; null means "not known".
+export function signedConsentTemplate(consentData) {
+  const cd = consentData || {};
+  if (cd.templateSnapshot && Array.isArray(cd.templateSnapshot.questions)) return cleanTemplate(cd.templateSnapshot);
+  const builtin = CONSENT_TEMPLATES.find((t) => t.id === cd.templateId);
+  return builtin && cd.templateVersion && builtin.version === cd.templateVersion ? builtin : null;
+}
+
 // Short label for lists and file names
 export function consentTemplateLabel(tpl) {
   if (!tpl) return "";

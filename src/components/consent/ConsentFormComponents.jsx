@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { fmtDate, fmtPhone, todayLocal } from "../../utils/helpers";
 import { anamnesePrefill, prefillRecord } from "../../utils/anamnesePrefill";
-import { resolveConsentTemplate } from "./consentTemplateStore";
+import { signedConsentTemplate } from "./consentTemplateStore";
 import SignaturePad from "./SignaturePad";
 import PinGate from "./PinGate";
 import Select from "../ui/Select";
@@ -34,7 +34,7 @@ export function ConsentFormView({ template, patient, practice, onComplete, onCan
   initAnswers["q13_komplikationen"] = null; initAnswers["q13_komplikationen_text"] = "";
   // Returning patient: the answers of their last signed Aufklärung are set, except what has to be
   // asked again at every visit (utils/anamnesePrefill.js). Worked out once, when the form opens.
-  const [prefill] = React.useState(() => anamnesePrefill(template, previousConsents, todayLocal(), (cd) => resolveConsentTemplate(cd, practice)));
+  const [prefill] = React.useState(() => anamnesePrefill(template, previousConsents, todayLocal(), signedConsentTemplate));
   const [answers, setAnswers] = React.useState({ ...initAnswers, ...(prefill?.answers || {}) });
   const [doctorNotes, setDoctorNotes] = React.useState("");
   // Templates with regionOptions (Dermalfiller) let the doctor tick the planned regions and name the substance
@@ -575,11 +575,17 @@ export default function ConsentFormPreview({ template, consentData, patient, pra
         <div>Größe: <strong>{a.groesse || "–"}</strong> cm</div>
         <div>Gewicht: <strong>{a.gewicht || "–"}</strong> kg</div>
       </div>
-      {consentData.anamnesePrefill?.fromDay && !consentData.refused && (
-        <div style={{ fontSize: "9px", color: "#555", marginBottom: "8px" }}>
-          Die Antworten auf {consentData.anamnesePrefill.questionIds?.length === 1 ? "1 Frage" : `${consentData.anamnesePrefill.questionIds?.length || 0} Fragen`} waren aus dem Aufklärungsbogen vom {fmtDate(consentData.anamnesePrefill.fromDay)} vorausgefüllt und wurden vor der Unterschrift geprüft.
-        </div>
-      )}
+      {consentData.anamnesePrefill?.fromDay && !consentData.refused && (() => {
+        // States only what the app knows: which answers were set from the earlier form and how many were left as they were
+        const pf = consentData.anamnesePrefill;
+        const n = pf.questionIds?.length || 0;
+        const same = pf.unchangedIds?.length || 0;
+        return (
+          <div style={{ fontSize: "9px", color: "#555", marginBottom: "8px" }}>
+            {n === 1 ? "Die Antwort auf 1 Frage war" : `Die Antworten auf ${n} Fragen waren`} aus dem Aufklärungsbogen vom {fmtDate(pf.fromDay)} vorausgefüllt. {same === n ? "Alle wurden unverändert übernommen." : `${same} davon ${same === 1 ? "wurde" : "wurden"} unverändert übernommen.`}
+          </div>
+        );
+      })()}
       <table style={{ width: "100%", fontSize: "9.5px", borderCollapse: "collapse" }}>
         <thead>
           <tr>

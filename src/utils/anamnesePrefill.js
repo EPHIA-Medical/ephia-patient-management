@@ -7,26 +7,40 @@
 //
 // Rules:
 //   - one source: the latest Aufklärung of this patient that was signed, not
-//     refused and is at most PREFILL_MAX_AGE_DAYS old;
+//     refused and is at most PREFILL_MAX_AGE_DAYS old. If the wording it was
+//     signed with is not known, nothing is carried (no fallback to an older one);
+//   - only questions on the list of stable ones are carried (isCarriedQuestion).
+//     Everything else is asked again at every visit: pregnancy, breastfeeding,
+//     medication, planned or recent procedures, current symptoms, earlier
+//     treatments of the same kind (the answer changes with the last visit), and
+//     every question a practice wrote itself;
 //   - a question is carried only when the earlier form asked the very same
-//     question (same id and same wording), so answers never move between
-//     different questionnaires or across a reworded question;
-//   - questions about what can change from one visit to the next are never
-//     carried and have to be answered again (isFreshQuestion).
+//     question (same id, wording, examples and follow-up), so answers never move
+//     between different questionnaires or across a reworded question.
 
 export const PREFILL_MAX_AGE_DAYS = 365;
 
-// Current medication, planned or recent procedures and current symptoms
-const FRESH_ID = /_(medikamente|zahn_op|impfung|operation|haut|schlucken|atemnot)$/;
+// Conditions that rarely change between two visits. Ids of the built-in templates
+// (v3 = Botulinum, f1 = Dermalfiller, th = therapeutic, q… = the older Botulinum form).
+// Not on it on purpose: *_medikamente, *_immunsystem and *_autoimmun (ask about medication),
+// *_gesicht_eingriffe, *_botox_vorher, *_filler_vorher, *_zahn_op, *_impfung, *_operation,
+// *_haut, *_schlucken, *_atemnot, and the questions for women.
+const STABLE_ID = new RegExp("^(?:(?:v3|f1|th)_(?:allergie|insekten|blutung|blutung_familie|infektion|herzkreislauf|thrombose|implantate|stoffwechsel|neuromuskulaer|lidschwaeche|augen|muskel_skelett|psyche|wundheilung|herpes|permanent|weitere|rauchen)"
+  + "|q2_allergie|q3_blutungsneigung|q4_infektionskrankheit|q5_herzkreislauf|q6_nervensystem|q7_psychisch|q8_erbkrankheit|q9_wundheilung|q10_narbenwucherung|q11_lichtempfindlichkeit|q12_lippenherpes|q15_tabak)$");
 
 const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Asked again at every visit: pregnancy and breastfeeding (the additional questions for women) and whatever FRESH_ID names. */
-export function isFreshQuestion(question, template) {
-  if (!question) return false;
-  if ((template?.additionalQuestionsWomen || []).some((q) => q.id === question.id)) return true;
-  return FRESH_ID.test(question.id || "");
+/** May the answer come from the last Aufklärung? Only for a known stable question; anything unknown is asked again. */
+export function isCarriedQuestion(question, template) {
+  if (!question || question.subQuestion) return false;
+  if ((template?.additionalQuestionsWomen || []).some((q) => q.id === question.id)) return false;
+  return STABLE_ID.test(question.id || "");
 }
+
+/** Asked again at every visit */
+export const isFreshQuestion = (question, template) => !isCarriedQuestion(question, template);
+
+const sameQuestion = (a, b) => norm(a.label) === norm(b.label) && norm(a.details) === norm(b.details) && norm(a.followUp) === norm(b.followUp) && !a.subQuestion === !b.subQuestion;
 
 const dayOf = (iso) => (typeof iso === "string" && iso.length >= 10 ? iso.slice(0, 10) : "");
 
@@ -44,7 +58,7 @@ const daysBetween = (fromDay, toDay) => Math.round((new Date(`${toDay}T12:00:00`
  * @param template          template of the new Aufklärung
  * @param previous          earlier Aufklärungen of the same patient (documents with consentData)
  * @param today             YYYY-MM-DD
- * @param templateOf        (consentData) => the template that Aufklärung was signed with
+ * @param templateOf        (consentData) => the template that Aufklärung was signed with, or null when its wording is not known
  * @returns null when nothing can be carried, else { answers, fromDay, fromId, questionIds }
  */
 export function anamnesePrefill(template, previous, today, templateOf) {
@@ -58,25 +72,18 @@ export function anamnesePrefill(template, previous, today, templateOf) {
 
   const old = source.doc.consentData;
   const oldTemplate = templateOf ? templateOf(old) : null;
-  const oldQuestions = new Map((oldTemplate?.questions || []).map((q) => [q.id, q]));
+  if (!oldTemplate) return null;
+  const oldQuestions = new Map((oldTemplate.questions || []).map((q) => [q.id, q]));
   const answers = {};
   const questionIds = [];
   for (const q of template.questions || []) {
-    if (isFreshQuestion(q, template)) continue;
+    if (!isCarriedQuestion(q, template)) continue;
     const before = oldQuestions.get(q.id);
-    if (!before || norm(before.label) !== norm(q.label)) continue;
+    if (!before || !sameQuestion(before, q)) continue;
     const value = old.answers[q.id];
     if (value !== true && value !== false) continue;
     answers[q.id] = value;
-    if (value === true) {
-      if (typeof old.answers[`${q.id}_text`] === "string") answers[`${q.id}_text`] = old.answers[`${q.id}_text`];
-      // The follow-up of a subQuestion ("Gab es dabei Komplikationen?") is stored under fixed keys
-      if (q.subQuestion && before.subQuestion) {
-        const k = old.answers.q13_komplikationen;
-        if (k === true || k === false) answers.q13_komplikationen = k;
-        if (k === true && typeof old.answers.q13_komplikationen_text === "string") answers.q13_komplikationen_text = old.answers.q13_komplikationen_text;
-      }
-    }
+    if (value === true && typeof old.answers[`${q.id}_text`] === "string") answers[`${q.id}_text`] = old.answers[`${q.id}_text`];
     questionIds.push(q.id);
   }
   if (questionIds.length === 0) return null;
