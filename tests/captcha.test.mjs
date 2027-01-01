@@ -7,11 +7,11 @@ register("./_resolve-hooks.mjs", import.meta.url);
 const { CAPTCHA_FRAME_URL, CAPTCHA_FAILED_MESSAGE, captchaErrorMessage, captchaBodyFields, getCaptchaToken } =
   await import("../src/lib/captcha.js");
 
-test("captcha is switched off in the repository", () => {
-  assert.equal(CAPTCHA_FRAME_URL, "");
+test("the captcha frame is served by our own API", () => {
+  assert.equal(CAPTCHA_FRAME_URL, "https://api.pms.ephia.de/captcha");
 });
 
-test("switched off: no token and no extra body field", async () => {
+test("outside a browser: no token and no extra body field", async () => {
   assert.equal(await getCaptchaToken(), undefined);
   assert.deepEqual(await captchaBodyFields(), {});
 });

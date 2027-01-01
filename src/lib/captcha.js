@@ -20,7 +20,7 @@
 // is sent anyway. Supabase then decides; captchaErrorMessage() translates
 // its refusal.
 
-export const CAPTCHA_FRAME_URL = "";
+export const CAPTCHA_FRAME_URL = "https://api.pms.ephia.de/captcha";
 
 const MESSAGE_SOURCE = "ephia-captcha";
 // Without an interaction a challenge takes a second or two.

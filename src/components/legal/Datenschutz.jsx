@@ -12,7 +12,7 @@ export default function DatenschutzPage({ onBack }) {
           </button>
         )}
         <h1 className="text-xl font-bold text-gray-800 mb-1">Datenschutzerklärung</h1>
-        <p className="text-xs text-gray-400 mb-6">EPHIA Medical GmbH · Stand: Dezember 2026</p>
+        <p className="text-xs text-gray-400 mb-6">EPHIA Medical GmbH · Stand: Januar 2027</p>
 
         <div className="prose prose-sm max-w-none text-gray-700 text-sm leading-relaxed space-y-5">
           <section>
@@ -56,6 +56,7 @@ export default function DatenschutzPage({ onBack }) {
             <p><strong>Datenbank:</strong> Die Datenbank liegt auf Servern innerhalb der Europäischen Union (Irland). Als Datenbankdienstleister wird Supabase mit EU-Serverstandort eingesetzt. Patient:innendaten werden zusätzlich durch Verschlüsselung geschützt (siehe Abschnitt 5).</p>
             <p><strong>Authentifizierung:</strong> Die Authentifizierung erfolgt über Supabase Auth. Dabei werden E-Mail-Adresse und Passwort-Hash verarbeitet.</p>
             <p><strong>E-Mails und geschützte Links:</strong> Anmelde- und Passwort-E-Mails sowie E-Mails, mit denen Du Unterlagen an Patient:innen sendest, laufen über einen Server bei Railway Corporation (USA) und werden über Resend (Plus Five Five, Inc., USA) versendet. Verarbeitet werden dabei E-Mail-Adresse, Name und Inhalt der E-Mail; Resend speichert E-Mails und Versandprotokolle in den USA. Unterlagen für Patient:innen werden nur verschlüsselt übertragen und sind nicht Teil der E-Mail. Grundlage der Übermittlung sind EU-Standardvertragsklauseln und das EU-US Data Privacy Framework.</p>
+            <p><strong>Schutz der Anmeldung:</strong> Bei Anmeldung, Registrierung und Passwort-Reset nutzen wir Turnstile, einen Dienst der Cloudflare, Inc., 101 Townsend St., San Francisco, CA 94107, USA. Turnstile prüft, ob die Anfrage von einem Menschen oder von einem automatisierten Programm ausgeht, und schützt Dein Konto so davor, dass Unbefugte massenhaft Passwörter ausprobieren. Dabei verbindet sich Dein Browser mit Servern von Cloudflare. Cloudflare verarbeitet Deine IP-Adresse sowie technische Angaben zu Deinem Browser und Gerät und gibt uns nur das Ergebnis der Prüfung zurück. Die Prüfung läuft in einem abgetrennten Bereich außerhalb der App, der keinen Zugriff auf Deine Anmeldung, Deinen Schlüssel oder Deine Patient:innendaten hat. Rechtsgrundlage ist unser berechtigtes Interesse am Schutz der Konten und der darin gespeicherten Daten (Art. 6 Abs. 1 lit. f DSGVO, § 25 Abs. 2 Nr. 2 TDDDG). Cloudflare kann Daten auch in den USA verarbeiten und ist nach eigenen Angaben nach dem EU-US Data Privacy Framework zertifiziert.</p>
           </section>
 
           <section>
