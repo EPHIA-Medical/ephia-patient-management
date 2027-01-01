@@ -47,7 +47,7 @@ export async function captchaBodyFields() {
   return token ? { gotrue_meta_security: { captcha_token: token } } : {};
 }
 
-let frame = null; // { iframe, overlay, origin, loaded: Promise<boolean> }
+let frame = null; // { iframe, overlay, card, origin, loaded: Promise<boolean> }
 let pending = null; // settle function of the request in flight
 
 function buildFrame(url) {
@@ -57,20 +57,28 @@ function buildFrame(url) {
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-label", "Sicherheitsprüfung");
+  // The frame must be rendered and on screen while Cloudflare checks
+  // silently: in a display:none frame the browser pauses rendering work the
+  // check relies on, and Cloudflare then asks for the checkbox every time.
+  // So the overlay is always laid out and only made visible (and clickable)
+  // when a person has to act, see setInteractive().
   overlay.style.cssText =
-    "position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.45);padding:16px;";
+    "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:transparent;pointer-events:none;";
+  overlay.setAttribute("aria-hidden", "true");
 
   const card = document.createElement("div");
   card.style.cssText =
-    "background:#fff;border-radius:10px;padding:24px;max-width:360px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,0.2);font-family:inherit;text-align:center;";
+    "background:#fff;border-radius:10px;padding:24px;max-width:360px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,0.2);font-family:inherit;text-align:center;opacity:0;";
 
   const text = document.createElement("p");
-  text.textContent = "Bitte bestätige kurz, dass Du kein Roboter bist.";
+  text.textContent = "Kurze Sicherheitsprüfung vor der Anmeldung";
   text.style.cssText = "margin:0 0 16px 0;font-size:15px;line-height:1.5;color:#000;";
 
   const iframe = document.createElement("iframe");
   iframe.title = "Sicherheitsprüfung";
-  iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups");
+  // No sandbox attribute: it would be inherited by Cloudflare's own inner
+  // frame and strip signals its check uses. The frame is a different origin
+  // and cannot reach this page either way.
   iframe.setAttribute("referrerpolicy", "no-referrer");
   iframe.style.cssText = "border:0;width:300px;max-width:100%;height:70px;display:block;margin:0 auto;";
 
@@ -85,7 +93,15 @@ function buildFrame(url) {
   });
   iframe.src = url;
 
-  return { iframe, overlay, origin, loaded };
+  return { iframe, overlay, card, origin, loaded };
+}
+
+function setInteractive(f, on) {
+  f.overlay.style.background = on ? "rgba(0,0,0,0.45)" : "transparent";
+  f.overlay.style.pointerEvents = on ? "auto" : "none";
+  f.card.style.opacity = on ? "1" : "0";
+  if (on) f.overlay.removeAttribute("aria-hidden");
+  else f.overlay.setAttribute("aria-hidden", "true");
 }
 
 function onMessage(event) {
@@ -93,7 +109,7 @@ function onMessage(event) {
   const data = event.data;
   if (!data || data.source !== MESSAGE_SOURCE) return;
   if (data.type === "interactive") {
-    frame.overlay.style.display = data.on ? "flex" : "none";
+    setInteractive(frame, Boolean(data.on));
     if (data.on && pending) pending.extend();
     return;
   }
@@ -129,7 +145,7 @@ export async function getCaptchaToken(frameUrl = CAPTCHA_FRAME_URL) {
       const settle = (token) => {
         clearTimeout(timer);
         if (pending && pending.settle === settle) pending = null;
-        current.overlay.style.display = "none";
+        setInteractive(current, false);
         resolve(token);
       };
       const extend = () => {
