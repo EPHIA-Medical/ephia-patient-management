@@ -6,6 +6,7 @@ import CourseSyncSection from "./CourseSyncSection";
 import { photoIdsOf } from "../../utils/docHistory";
 import { loadPhotos, savePhoto } from "../../lib/supabase/photos";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, pgv } from "../../lib/supabase/client";
+import { captchaBodyFields, captchaErrorMessage } from "../../lib/captcha";
 import { computePatientHash, getPatientIdentifier, encryptData, wrapMEKWithPassword } from "../../lib/crypto";
 import { supabaseUpdateProfile } from "../../lib/supabase/profiles";
 import { supabaseDeletePatient } from "../../lib/supabase/patients";
@@ -62,9 +63,17 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
       const verifyRes = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
-        body: JSON.stringify({ email: session.user.email, password: pwCurrent }),
+        // Captcha token only; the password check itself is unchanged.
+        body: JSON.stringify({ email: session.user.email, password: pwCurrent, ...(await captchaBodyFields()) }),
       });
-      if (!verifyRes.ok) { setPwMsg({ type: "error", text: "Aktuelles Passwort ist falsch." }); setPwLoading(false); return; }
+      if (!verifyRes.ok) {
+        // A refused captcha is not a wrong password: say so, and stop before
+        // anything is re-wrapped or changed.
+        const captchaMsg = captchaErrorMessage(await verifyRes.json().catch(() => null));
+        setPwMsg({ type: "error", text: captchaMsg || "Aktuelles Passwort ist falsch." });
+        setPwLoading(false);
+        return;
+      }
 
       // E2EE: re-wrap the MEK under the NEW password BEFORE touching the auth
       // password, so we can never end up with a changed login password but a

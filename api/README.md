@@ -16,6 +16,8 @@ needs a secret: today the Supabase auth mails, next the Stripe integration.
       src/app/api/invites/route.ts         invitations sent from admin.ephia.de (below)
       src/app/i/[token]/route.ts           the link in the invite email
       src/lib/invites.ts                   invite tokens, links, email, landing page (tested)
+      src/app/captcha/route.ts             Turnstile frame for the app's login (off until TURNSTILE_SITE_KEY)
+      src/lib/captcha-frame.ts             its page, policy and message protocol (tested)
       scripts/auth-hook-test.ts            fires a signed test request
 
 ## Local

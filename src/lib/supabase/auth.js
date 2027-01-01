@@ -1,4 +1,9 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./client";
+import { captchaBodyFields, captchaErrorMessage } from "../captcha";
+
+// Sign-up, password sign-in and recover carry a Turnstile token once the
+// captcha is switched on (src/lib/captcha.js). Only a body field is added:
+// email, password and everything derived from the password stay as they are.
 
 export async function supabaseSignUp(email, password) {
   const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -7,10 +12,10 @@ export async function supabaseSignUp(email, password) {
       "Content-Type": "application/json",
       apikey: SUPABASE_ANON_KEY,
     },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, ...(await captchaBodyFields()) }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.message || "Signup failed");
+  if (!res.ok) throw new Error(captchaErrorMessage(data) || data.message || "Signup failed");
   return data;
 }
 
@@ -21,10 +26,10 @@ export async function supabaseSignIn(email, password) {
       "Content-Type": "application/json",
       apikey: SUPABASE_ANON_KEY,
     },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, ...(await captchaBodyFields()) }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error_description || data.message || "Login failed");
+  if (!res.ok) throw new Error(captchaErrorMessage(data) || data.error_description || data.message || "Login failed");
   return data;
 }
 
@@ -56,10 +61,11 @@ export async function supabaseResetPassword(email) {
     body: JSON.stringify({
       email,
       redirect_to: "https://invoicing.ephia.de/",
+      ...(await captchaBodyFields()),
     }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error_description || data.msg || data.message || data.error || "Passwort-Reset fehlgeschlagen");
+  if (!res.ok) throw new Error(captchaErrorMessage(data) || data.error_description || data.msg || data.message || data.error || "Passwort-Reset fehlgeschlagen");
   return data;
 }
 
