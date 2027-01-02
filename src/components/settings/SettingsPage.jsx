@@ -7,6 +7,7 @@ import { photoIdsOf } from "../../utils/docHistory";
 import { loadPhotos, savePhoto } from "../../lib/supabase/photos";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, pgv } from "../../lib/supabase/client";
 import { captchaBodyFields, captchaErrorMessage } from "../../lib/captcha";
+import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE, passwordErrorMessage } from "../../lib/passwordRules";
 import { computePatientHash, getPatientIdentifier, encryptData, wrapMEKWithPassword } from "../../lib/crypto";
 import { supabaseUpdateProfile } from "../../lib/supabase/profiles";
 import { supabaseDeletePatient } from "../../lib/supabase/patients";
@@ -55,7 +56,7 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
 
   const handleChangePassword = async () => {
     if (!pwNew || pwNew !== pwConfirm) return;
-    if (pwNew.length < 6) { setPwMsg({ type: "error", text: "Neues Passwort muss mindestens 6 Zeichen lang sein." }); return; }
+    if (pwNew.length < MIN_PASSWORD_LENGTH) { setPwMsg({ type: "error", text: PASSWORD_TOO_SHORT_MESSAGE }); return; }
     setPwLoading(true);
     setPwMsg(null);
     try {
@@ -92,7 +93,9 @@ export default function SettingsPage({ practice, setPractice, draft, setDraft, d
         headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ password: pwNew }),
       });
-      if (!updateRes.ok) { const err = await updateRes.json(); throw new Error(err.message || "Fehler beim Ändern des Passworts"); }
+      // A refused new password (too weak, known from a leak) ends here: nothing
+      // has been stored yet, the re-wrapped key above only exists in memory.
+      if (!updateRes.ok) { const err = await updateRes.json().catch(() => null); throw new Error(passwordErrorMessage(err) || err?.msg || err?.message || "Fehler beim Ändern des Passworts"); }
 
       // Persist the re-wrapped MEK. If this fails after the password change,
       // surface a hard error: the user can still recover via their recovery

@@ -4,6 +4,7 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, pgv } from "./lib/supabase/client";
 import { supabaseSignIn, supabaseSignUp, supabaseSignOut, supabaseResetPassword, supabaseRefreshToken, supabaseGetUser } from "./lib/supabase/auth";
+import { passwordErrorMessage } from "./lib/passwordRules";
 import { supabaseFetchProfiles, supabaseUpdateProfile } from "./lib/supabase/profiles";
 import { supabaseFetchInvoices, supabaseCreateInvoice, supabaseUpdateInvoice, supabaseDeleteInvoice } from "./lib/supabase/invoices";
 import { supabaseFetchDocuments, supabaseCreateDocument, supabaseUpdateDocument, supabaseDeleteDocument, supabaseUpdateDocumentBehandlung, supabaseDeleteDocumentsByPatient, supabaseDeleteDocumentsByBehandlung, supabaseDetachDocumentsFromBehandlung } from "./lib/supabase/documents";
@@ -3043,7 +3044,7 @@ export default function EphiaInvoice() {
                 body: JSON.stringify({ password: newPassword }),
               });
               const updateData = await updateRes.json();
-              if (!updateRes.ok) { throw new Error(updateData.message || updateData.msg || "Fehler beim Setzen des Passworts"); }
+              if (!updateRes.ok) { throw new Error(passwordErrorMessage(updateData) || updateData.message || updateData.msg || "Fehler beim Setzen des Passworts"); }
 
               // The MEK is still wrapped under the old password. The next login
               // recovers it (unlockMEK fallback, later the escrow release path).

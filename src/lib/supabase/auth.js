@@ -1,5 +1,6 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./client";
 import { captchaBodyFields, captchaErrorMessage } from "../captcha";
+import { passwordErrorMessage } from "../passwordRules";
 
 // Sign-up, password sign-in and recover carry a Turnstile token once the
 // captcha is switched on (src/lib/captcha.js). Only a body field is added:
@@ -15,7 +16,7 @@ export async function supabaseSignUp(email, password) {
     body: JSON.stringify({ email, password, ...(await captchaBodyFields()) }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(captchaErrorMessage(data) || data.message || "Signup failed");
+  if (!res.ok) throw new Error(captchaErrorMessage(data) || passwordErrorMessage(data) || data.msg || data.message || "Signup failed");
   return data;
 }
 

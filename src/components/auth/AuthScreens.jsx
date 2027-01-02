@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { MIN_PASSWORD_LENGTH } from "../../lib/passwordRules";
 
 // ═══════════════════ Auth Screens ═══════════════════
 
@@ -139,7 +140,7 @@ export function SignUpScreen({ onSignUpClick, onBackClick, isLoading, error, suc
               <input
                 type="password"
                 className="w-full border border-[#DFE3EB] rounded px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-                placeholder="Mindestens 6 Zeichen"
+                placeholder={`Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={isLoading}
@@ -166,7 +167,7 @@ export function SignUpScreen({ onSignUpClick, onBackClick, isLoading, error, suc
             <button
               className="w-full bg-gray-800 text-white py-2.5 rounded-lg font-medium text-sm hover:bg-gray-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={() => onSignUpClick(email, password)}
-              disabled={isLoading || !passwordsMatch}
+              disabled={isLoading || !passwordsMatch || password.length < MIN_PASSWORD_LENGTH}
             >
               {isLoading ? "Wird erstellt..." : "Konto erstellen"}
             </button>
@@ -290,7 +291,7 @@ export function SetNewPasswordScreen({ onSubmit, onBackClick, isLoading, error, 
               <input
                 type="password"
                 className="w-full border border-[#DFE3EB] rounded px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-                placeholder="Mindestens 6 Zeichen"
+                placeholder={`Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={isLoading}
@@ -310,7 +311,7 @@ export function SetNewPasswordScreen({ onSubmit, onBackClick, isLoading, error, 
             <button
               className="w-full bg-gray-800 text-white py-2.5 rounded-lg font-medium text-sm hover:bg-gray-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={() => onSubmit(password)}
-              disabled={isLoading || !passwordsMatch || password.length < 6}
+              disabled={isLoading || !passwordsMatch || password.length < MIN_PASSWORD_LENGTH}
             >
               {isLoading ? "Wird gespeichert..." : "Passwort speichern"}
             </button>
